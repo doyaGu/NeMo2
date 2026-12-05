@@ -83,8 +83,9 @@ folder of its own name. `SHA256SUMS` lists all of them.
 Loadable modules (render engines, managers, readers and building blocks) are
 found by directory scans, so each ships as one unversioned file with the same
 name on every platform: `CK2_3D.dll`, `CK2_3D.dylib`, `CK2_3D.so`. The linked
-core libraries keep their platform names (`libCK2.so.0`, `libCK2.0.dylib`); their
-unversioned development symlinks belong to the SDK only.
+core libraries follow the platform convention, like SDL3: one file per library
+named by its major version (`libCK2.so.0`, `libCK2.0.dylib`, `CK2.dll`). Their
+unversioned development name links belong to the SDK only.
 
 `Licenses/` holds the license text of NeMo2 and of each third-party component
 compiled into the configured runtime (SDL3, stb, SIMDe, miniz, libx87 and its
