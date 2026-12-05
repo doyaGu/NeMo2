@@ -190,6 +190,9 @@ jobs:
       run: |
         $diagnosticArguments = @()
         if ($IsWindows) {
+          # The explicit configure below is the only project generation in this job.
+          # Avoid concurrent MSBuild custom steps rewriting CMake stamps.
+          $diagnosticArguments += '-DCMAKE_SUPPRESS_REGENERATION=ON'
           $diagnosticArguments += '-DCKRE_TEST_D3D12_SDK_VERSION=620'
         }
         if ($IsWindows -and '${{ inputs.gpu-debug }}' -eq 'true') {
