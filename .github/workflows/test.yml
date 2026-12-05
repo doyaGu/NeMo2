@@ -70,7 +70,7 @@ jobs:
       matrix: ${{ steps.scope.outputs.matrix }}
     steps:
     - name: Checkout
-      uses: actions/checkout@v6.0.2
+      uses: actions/checkout@v7.0.1
       with:
         fetch-depth: 0
     - name: Compare source revisions
@@ -119,7 +119,7 @@ jobs:
     steps:
     - name: Checkout
       if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name) }}
-      uses: actions/checkout@v6.0.2
+      uses: actions/checkout@v7.0.1
 
     - name: Checkout submodules
       if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name) }}
@@ -141,7 +141,7 @@ jobs:
     - name: Setup SDL3
       if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name) }}
       id: sdl
-      uses: libsdl-org/setup-sdl@a966470e7d9b6a5c93eec3f08d5dac370325c860
+      uses: libsdl-org/setup-sdl@afd98199e97f9c2aa739474be7e0886d149a5e47
       with:
         version: 3.4.22
         cmake-generator: ${{ matrix.platform.sdl_cmake_generator }}
@@ -169,7 +169,7 @@ jobs:
       if: ${{ steps.cache-key.outcome == 'success' }}
       id: build-cache
       continue-on-error: true
-      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: build/${{ matrix.platform.preset }}-${{ matrix.linkage.name }}
         key: ${{ steps.cache-key.outputs.prefix }}${{ github.sha }}-test-${{ needs.changes.outputs.cache_scope }}
@@ -280,7 +280,7 @@ jobs:
 
     - name: Upload GPU validation frames
       if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.gpu-debug && (startsWith(matrix.platform.name, 'macos-') || startsWith(matrix.platform.name, 'windows-')) && matrix.linkage.name == 'runtime' && (inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name)) }}
-      uses: actions/upload-artifact@v7.0.1
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: gpu-validation-${{ matrix.platform.name }}
         path: build/${{ matrix.platform.preset }}-${{ matrix.linkage.name }}/gpu-validation/
@@ -303,7 +303,7 @@ jobs:
     - name: Save incremental build
       if: ${{ !cancelled() && steps.cache-key.outcome == 'success' && steps.build-cache.outputs.cache-primary-key != '' && steps.build-cache.outputs.cache-hit != 'true' }}
       continue-on-error: true
-      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: build/${{ matrix.platform.preset }}-${{ matrix.linkage.name }}
         key: ${{ steps.build-cache.outputs.cache-primary-key }}
@@ -336,7 +336,7 @@ jobs:
 
     - name: Upload test results
       if: ${{ steps.selected-tests.outputs.has_tests == 'true' && (!cancelled() && (github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name))) }}
-      uses: actions/upload-artifact@v7.0.1
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: test-results-${{ matrix.platform.name }}-${{ matrix.linkage.name }}
         path: |
@@ -346,7 +346,7 @@ jobs:
 
     - name: Upload failed test output
       if: ${{ failure() }}
-      uses: actions/upload-artifact@v7.0.1
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: test-output-${{ matrix.platform.name }}-${{ matrix.linkage.name }}
         path: |
@@ -374,7 +374,7 @@ jobs:
 
     steps:
     - name: Checkout
-      uses: actions/checkout@v6.0.2
+      uses: actions/checkout@v7.0.1
 
     - name: Checkout submodules
       shell: pwsh
@@ -385,7 +385,7 @@ jobs:
 
     - name: Setup SDL3
       id: sdl
-      uses: libsdl-org/setup-sdl@a966470e7d9b6a5c93eec3f08d5dac370325c860
+      uses: libsdl-org/setup-sdl@afd98199e97f9c2aa739474be7e0886d149a5e47
       with:
         version: 3.4.22
         build-type: Release
@@ -403,7 +403,7 @@ jobs:
     - name: Restore incremental build
       id: build-cache
       continue-on-error: true
-      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: build/linux-x64-tests
         key: ${{ steps.cache-key.outputs.prefix }}${{ github.sha }}-test
@@ -429,7 +429,7 @@ jobs:
     - name: Save incremental build
       if: ${{ !cancelled() && steps.build-cache.outputs.cache-primary-key != '' && steps.build-cache.outputs.cache-hit != 'true' }}
       continue-on-error: true
-      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: build/linux-x64-tests
         key: ${{ steps.build-cache.outputs.cache-primary-key }}
@@ -454,7 +454,7 @@ jobs:
 
     - name: Upload test results
       if: ${{ !cancelled() }}
-      uses: actions/upload-artifact@v7.0.1
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: test-results-linux-x64-full-tests
         path: |
@@ -464,7 +464,7 @@ jobs:
 
     - name: Upload failed test output
       if: ${{ failure() }}
-      uses: actions/upload-artifact@v7.0.1
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: test-output-linux-x64-full-tests
         path: |

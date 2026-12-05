@@ -32,7 +32,7 @@ jobs:
       cache_scope: ${{ steps.scope.outputs.cache_scope }}
     steps:
     - name: Checkout
-      uses: actions/checkout@v6.0.2
+      uses: actions/checkout@v7.0.1
       with:
         fetch-depth: 0
     - name: Compare source revisions
@@ -52,7 +52,7 @@ jobs:
     timeout-minutes: 10
     steps:
     - name: Checkout
-      uses: actions/checkout@v6.0.2
+      uses: actions/checkout@v7.0.1
     - name: Checkout numerical-isolation sources
       if: ${{ contains(fromJSON(needs.changes.outputs.light_checks), 'NumericalIsolation') }}
       run: git submodule update --init --recursive
@@ -71,7 +71,7 @@ jobs:
 
     steps:
     - name: Checkout
-      uses: actions/checkout@v6.0.2
+      uses: actions/checkout@v7.0.1
 
     - name: Checkout submodules
       run: ./cmake/UpdateSubmodules.ps1
@@ -183,7 +183,7 @@ jobs:
     timeout-minutes: 10
     steps:
     - name: Checkout
-      uses: actions/checkout@v6.0.2
+      uses: actions/checkout@v7.0.1
     - name: Checkout test registration helpers
       if: ${{ contains(fromJSON(needs.changes.outputs.scripts), 'ci') }}
       run: git submodule update --init --depth 1 -- Source/BuildingBlocks Source/Plugins Source/CK2 Source/VxMath
