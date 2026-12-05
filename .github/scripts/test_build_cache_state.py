@@ -78,7 +78,7 @@ class BuildCacheStateTest(unittest.TestCase):
         test_script = self.root / "acceptance.cmake"
         test_script.write_text('message(STATUS "Initial acceptance check")\n')
         (self.root / "CMakeLists.txt").write_text(
-            "cmake_minimum_required(VERSION 3.20)\nproject(ApplicationCache CXX)\n"
+            "cmake_minimum_required(VERSION 3.25)\nproject(ApplicationCache CXX)\n"
             "add_subdirectory(Source/NeMo2)\n"
             "add_executable(player source.cpp)\n"
             "target_link_libraries(player PRIVATE engine)\n"
@@ -131,7 +131,7 @@ class BuildCacheStateTest(unittest.TestCase):
         header = self.root / "value.h"
         header.write_text("#define VALUE 0\n")
         (self.root / "CMakeLists.txt").write_text(
-            "cmake_minimum_required(VERSION 3.16)\nproject(CacheTest CXX)\n"
+            "cmake_minimum_required(VERSION 3.25)\nproject(CacheTest CXX)\n"
             "add_executable(program source.cpp)\n"
         )
         subprocess.run(["git", "add", "."], cwd=self.root, check=True)

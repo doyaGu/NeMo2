@@ -6,7 +6,7 @@ and building blocks.
 
 ## Build
 
-Requirements: CMake 3.25+, SDL3 3.4.20+, and a C/C++ toolchain. Linux and macOS
+Requirements: CMake 3.25+, SDL3 3.4.22+, Python 3.9+, and a C/C++ toolchain. Linux and macOS
 presets use Ninja; Windows presets use Visual Studio.
 
 ```bash

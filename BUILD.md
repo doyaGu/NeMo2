@@ -1,6 +1,6 @@
 # Building NeMo2
 
-Install CMake 3.25+, SDL3 3.4.20+, and a C/C++ toolchain. Presets use Visual
+Install CMake 3.25+, SDL3 3.4.22+, Python 3.9+, and a C/C++ toolchain. Presets use Visual
 Studio 2022 on Windows and Ninja with GCC or Clang on Linux and macOS. Configure
 `CMAKE_PREFIX_PATH` if SDL3 is outside the package search path.
 

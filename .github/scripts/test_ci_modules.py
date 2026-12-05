@@ -62,7 +62,7 @@ file(WRITE "${{CMAKE_BINARY_DIR}}/selection.txt"
             (folder / 'CMakeLists.txt').write_text(f'fixture_module({module} {prefix})\n')
         children = {
             'RenderEngine': '''
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.25)
 option(CKRE_BUILD_SDL_GPU_RASTERIZER "" ON)
 fixture_module(CK2_3D CKRE)
 if(CKRE_BUILD_SDL_GPU_RASTERIZER)
@@ -71,7 +71,7 @@ endif()
 set_property(GLOBAL PROPERTY CKRE_RUNTIME_CONFIGS CK2_3D.ini)
 ''',
             'Managers': '''
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.25)
 option(CKMANAGERS_BUILD_ALL "" ON)
 foreach(entry "SdlInputManager|SDLINPUT|SDLINPUT" "SdlSoundManager|SDLSOUND|SDLSOUND" "ParameterOperations|PARAMETEROPERATIONS|CKPARAMOP")
     string(REPLACE "|" ";" fields "${entry}")
@@ -85,7 +85,7 @@ foreach(entry "SdlInputManager|SDLINPUT|SDLINPUT" "SdlSoundManager|SDLSOUND|SDLS
 endforeach()
 ''',
             'Plugins': '''
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.25)
 foreach(name IN LISTS _nemo_plugin_modules)
     string(TOUPPER "${name}" option)
     option(CKPLUGINS_BUILD_${option} "" ON)
@@ -95,7 +95,7 @@ foreach(name IN LISTS _nemo_plugin_modules)
 endforeach()
 ''',
             'BuildingBlocks': '''
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.25)
 option(CKBB_BUILD_ALL_MODULES "" ON)
 foreach(name IN LISTS _nemo_bb_modules)
     if(name STREQUAL "MidiManager" AND NOT WIN32)
