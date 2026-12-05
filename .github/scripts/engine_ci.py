@@ -157,7 +157,7 @@ def classify(paths):
         elif path == 'cmake/NeMo2TestTargets.cmake':
             scripts.add('ci')
         elif path in {'cmake/NeMo2Stage.cmake', 'cmake/NeMo2StageInstall.cmake',
-                      'cmake/TestStageInstall.cmake'}:
+                      'cmake/NeMo2SplitDebugSymbols.cmake', 'cmake/TestStageInstall.cmake'}:
             checks.add('NeMo2StageInstall')
         elif path == 'cmake/TestRuntimeComponentSelection.cmake':
             checks.add('NeMo2RuntimeManifest')

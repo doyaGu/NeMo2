@@ -47,8 +47,36 @@ their existing Runtime and Development install rules into two trees:
 |------|----------|
 | `build/<configure-preset>/stage/runtime` | What an application redistributes: `Bin/`, `RenderEngines/`, `Managers/`, `Plugins/`, `BuildingBlocks/`, `Fonts/`, `Licenses/` and SDL3 |
 | `build/<configure-preset>/stage/sdk` | The same runtime plus headers, import and static libraries, CMake packages and tools |
+| `build/<configure-preset>/stage/symbols` | With `NEMO_SEPARATE_DEBUG_SYMBOLS=ON`: debug symbols for the runtime binaries, at the same relative paths |
 
 Application packages are assembled downstream.
+
+### Debug symbols
+
+`-DNEMO_SEPARATE_DEBUG_SYMBOLS=ON` compiles Release with debug information and
+keeps it out of the redistributed binaries. The stage writes `<path>.pdb` on
+Windows, `<path>.dSYM` on macOS (then strips the binary and signs it again ad
+hoc) and `<path>.debug` on Linux (with a `.gnu_debuglink` in the stripped
+binary). `stage/runtime` and `stage/sdk` hold the same stripped files. Point a
+debugger or crash reporter at `stage/symbols`; macOS tools also find the dSYM
+by UUID once it is indexed by Spotlight.
+
+### Releases
+
+Pushing a `v<version>` tag that matches `project(NeMo2 VERSION ...)` runs
+`.github/workflows/release.yml` and creates a draft GitHub release for every
+platform in `.github/scripts/ci_platforms.json`. A manual run builds the
+same archives as workflow artifacts only.
+
+| Archive | Contents |
+|---------|----------|
+| `NeMo2-<version>-<platform>-modular-runtime` | `stage/runtime` of the shared-library build |
+| `NeMo2-<version>-<platform>-modular-sdk` | `stage/sdk` of the shared-library build |
+| `NeMo2-<version>-<platform>-modular-symbols` | `stage/symbols` of the shared-library build |
+| `NeMo2-<version>-<platform>-static-sdk` | `stage/sdk` of the static build, which includes its runtime data and SDL3 |
+
+Archives are `.zip` on Windows and `.tar.gz` elsewhere; each unpacks into a
+folder of its own name. `SHA256SUMS` lists all of them.
 
 ### Runtime layout
 
@@ -73,6 +101,7 @@ the platform, architecture, linkage and the selected modules.
 | `NEMO_BUILD_TESTS` | `OFF` | Default selected module and IVP tests to enabled |
 | `NEMO_TARGET_ARCH` | empty | Architecture label used in manager summaries |
 | `NEMO_MODULES` | `AUTO` | Existing module options, `ALL`, `NONE`, or an explicit target list |
+| `NEMO_SEPARATE_DEBUG_SYMBOLS` | `OFF` | Build Release with debug information and stage it in `stage/symbols` |
 | `BUILD_TESTING` | `ON` | Register aggregator checks through CTest |
 
 Existing module options such as `CKRE_BUILD_TESTS`, `VXMATH_BUILD_STATIC`, and

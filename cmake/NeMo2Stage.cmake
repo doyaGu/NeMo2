@@ -32,7 +32,7 @@ endif ()
 
 add_custom_target(stage
         COMMAND "${CMAKE_COMMAND}" "-DNEMO_STAGE_BUILD_DIR=${CMAKE_BINARY_DIR}"
-        "-DNEMO_STAGE_CONFIG=$<CONFIG>" -P "${CMAKE_CURRENT_LIST_DIR}/NeMo2StageInstall.cmake"
+        "-DNEMO_STAGE_CONFIG=$<CONFIG>" "-DNEMO_STAGE_SYMBOLS=${NEMO_SEPARATE_DEBUG_SYMBOLS}" -P "${CMAKE_CURRENT_LIST_DIR}/NeMo2StageInstall.cmake"
         COMMENT "Staging NeMo2 modules to ${CMAKE_BINARY_DIR}/stage"
         USES_TERMINAL VERBATIM)
 foreach (_target IN LISTS NEMO_RUNTIME_TARGETS)

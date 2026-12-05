@@ -55,7 +55,8 @@ class BuildSelectionTest(unittest.TestCase):
         self.assertEqual(subprocess.check_output(['bash', '-c', script], text=True), f'{1:040d}')
 
     def test_stage_changes_are_wired_to_lightweight_validate(self):
-        for path in ('cmake/NeMo2Stage.cmake', 'cmake/NeMo2StageInstall.cmake'):
+        for path in ('cmake/NeMo2Stage.cmake', 'cmake/NeMo2StageInstall.cmake',
+                     'cmake/NeMo2SplitDebugSymbols.cmake'):
             scope = classify([path])
             self.assertEqual(scope['modules'], [])
             self.assertEqual(selected_checks(ENGINE, scope['checks']), ['NeMo2StageInstall'])

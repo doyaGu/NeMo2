@@ -1,0 +1,168 @@
+name: Release engine
+
+# A v<version> tag publishes a draft GitHub release; a manual run builds the
+# same archives as workflow artifacts without releasing anything.
+#
+#   NeMo2-<version>-<platform>-modular-runtime   files an application ships
+#   NeMo2-<version>-<platform>-modular-sdk       runtime + headers, import libs, CMake package, tools
+#   NeMo2-<version>-<platform>-modular-symbols   PDB / dSYM / .debug for the runtime binaries
+#   NeMo2-<version>-<platform>-static-sdk        static libraries, headers, CMake package and runtime data
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      matrix: ${{ steps.version.outputs.matrix }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v6.0.2
+
+    - name: Read version and platforms
+      id: version
+      shell: bash
+      run: |
+        version=$(sed -nE 's/^project\(NeMo2 VERSION ([0-9][0-9.]*).*/\1/p' CMakeLists.txt)
+        if [ -z "$version" ]; then
+          echo "Cannot read the NeMo2 project version" >&2
+          exit 1
+        fi
+        if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+          echo "Tag $GITHUB_REF_NAME does not match project version $version" >&2
+          exit 1
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        python3 -B -c 'import json, sys; sys.path.insert(0, ".github/scripts"); import engine_ci; print("matrix=" + json.dumps(engine_ci.job_matrix()))' >> "$GITHUB_OUTPUT"
+
+  package:
+    name: ${{ matrix.platform.name }}-${{ matrix.linkage.name == 'static' && 'static' || 'modular' }}
+    needs: prepare
+    runs-on: ${{ matrix.platform.os }}
+    timeout-minutes: 180
+
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 4
+      BUILD_DIR: build/${{ matrix.platform.preset }}-${{ matrix.linkage.name }}
+      PACKAGE: NeMo2-${{ needs.prepare.outputs.version }}-${{ matrix.platform.name }}-${{ matrix.linkage.name == 'static' && 'static' || 'modular' }}
+
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v6.0.2
+
+    - name: Checkout submodules
+      run: ./cmake/UpdateSubmodules.ps1
+
+    - name: Setup current wayland-scanner
+      if: ${{ startsWith(matrix.platform.name, 'linux-') }}
+      shell: bash
+      run: ./cmake/SetupWaylandScanner.sh
+
+    - name: Setup SDL3
+      id: sdl
+      uses: libsdl-org/setup-sdl@a966470e7d9b6a5c93eec3f08d5dac370325c860
+      with:
+        version: 3.4.20
+        cmake-generator: ${{ matrix.platform.sdl_cmake_generator }}
+        cmake-arguments: ${{ matrix.platform.sdl_cmake_arguments }}
+        discriminator: ${{ matrix.platform.sdl_discriminator }}
+        build-type: Release
+        install-linux-dependencies: true
+
+    - name: Configure
+      run: |
+        # Static libraries keep their debug information out of the SDK; the
+        # modular runtime is stripped and its symbols ship separately.
+        $symbols = '${{ matrix.linkage.name }}' -eq 'runtime' ? 'ON' : 'OFF'
+        cmake --preset ${{ matrix.platform.preset }}-${{ matrix.linkage.name }} `
+          ${{ matrix.platform.configure_arguments }} `
+          "-DCMAKE_PREFIX_PATH=${{ steps.sdl.outputs.prefix }}" `
+          -DBUILD_TESTING=OFF -DNEMO_BUILD_TESTS=OFF `
+          -DVXMATH_BUILD_TESTS=OFF -DCK2_BUILD_TESTS=OFF -DCKRE_BUILD_TESTS=OFF `
+          -DCKBB_BUILD_TESTS=OFF -DCKPLUGINS_BUILD_TESTS=OFF -DIVP_BUILD_TESTS=OFF `
+          "-DNEMO_SEPARATE_DEBUG_SYMBOLS=$symbols" `
+          -DVXMATH_BUILD_STATIC=${{ matrix.linkage.build_static }} `
+          -DCK2_BUILD_STATIC=${{ matrix.linkage.build_static }} `
+          -DCKRE_BUILD_STATIC=${{ matrix.linkage.build_static }}
+
+    - name: Build and stage
+      run: cmake --build --preset ${{ matrix.platform.preset }}-${{ matrix.linkage.name }}-stage-release --parallel $([Environment]::ProcessorCount)
+
+    - name: Archive
+      run: |
+        $stage = (Resolve-Path "$env:BUILD_DIR/stage").Path
+        $out = New-Item -ItemType Directory -Force -Path dist
+        $trees = '${{ matrix.linkage.name }}' -eq 'runtime' ? @('runtime', 'sdk', 'symbols') : @('sdk')
+        foreach ($tree in $trees) {
+          $source = Join-Path $stage $tree
+          if (-not (Test-Path $source) -or -not (Get-ChildItem $source -Force)) { throw "Stage tree '$tree' is empty" }
+          # Each archive unpacks into one folder named after the archive.
+          $name = "$env:PACKAGE-$tree"
+          $root = Join-Path $env:RUNNER_TEMP $name
+          Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+          Copy-Item -LiteralPath $source -Destination $root -Recurse
+          if ($IsWindows) {
+            Compress-Archive -Path $root -DestinationPath (Join-Path $out "$name.zip") -CompressionLevel Optimal
+          } else {
+            # tar keeps the SDK's library namelinks and macOS code signatures.
+            tar -C $env:RUNNER_TEMP -czf (Join-Path $out "$name.tar.gz") $name
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+        }
+        Get-ChildItem $out | Format-Table Name, Length
+
+    - name: Upload archives
+      uses: actions/upload-artifact@v7.0.1
+      with:
+        name: ${{ env.PACKAGE }}
+        path: dist/
+        if-no-files-found: error
+
+  publish:
+    name: Publish draft release
+    needs: [prepare, package]
+    if: ${{ github.ref_type == 'tag' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+    - name: Download archives
+      uses: actions/download-artifact@v8
+      with:
+        path: dist
+        pattern: NeMo2-*
+        merge-multiple: true
+
+    - name: Create draft release
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ github.ref_name }}
+        VERSION: ${{ needs.prepare.outputs.version }}
+      run: |
+        cd dist
+        sha256sum NeMo2-* > SHA256SUMS
+        gh release create "$TAG" -R "$GITHUB_REPOSITORY" --draft --verify-tag \
+          --title "NeMo2 $VERSION" --generate-notes ./NeMo2-* SHA256SUMS

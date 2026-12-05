@@ -33,6 +33,28 @@ foreach (tree_component IN ITEMS
         message(FATAL_ERROR "Stage installation failed; previous stage preserved:\n${output}${error}")
     endif ()
 endforeach ()
+if (NEMO_STAGE_SYMBOLS)
+    # symbols/ mirrors runtime/: PDBs on Windows, dSYM bundles or .debug files
+    # split from the runtime binaries elsewhere. sdk/ then receives the same
+    # stripped runtime files, so both trees ship identical binaries.
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E env --unset=DESTDIR
+            "${CMAKE_COMMAND}" --install "${build}" --config "${NEMO_STAGE_CONFIG}"
+            --prefix "${snapshot}/symbols" --component Symbols
+            RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
+    if (result EQUAL 0)
+        execute_process(COMMAND "${CMAKE_COMMAND}" "-DRUNTIME_ROOT=${snapshot}/runtime"
+                "-DSYMBOLS_ROOT=${snapshot}/symbols"
+                -P "${CMAKE_CURRENT_LIST_DIR}/NeMo2SplitDebugSymbols.cmake"
+                RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
+    endif ()
+    if (result EQUAL 0)
+        file(COPY "${snapshot}/runtime/" DESTINATION "${snapshot}/sdk")
+    endif ()
+    if (NOT result EQUAL 0)
+        file(REMOVE_RECURSE "${snapshot}")
+        message(FATAL_ERROR "Symbol separation failed; previous stage preserved:\n${output}${error}")
+    endif ()
+endif ()
 if (EXISTS "${stage}")
     file(RENAME "${stage}" "${backup}" RESULT result)
     if (NOT result STREQUAL "0")

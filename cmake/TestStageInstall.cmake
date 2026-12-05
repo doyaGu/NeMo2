@@ -25,6 +25,8 @@ add_custom_target(ckre_scene_capture COMMAND \"\${CMAKE_COMMAND}\" -E touch \"\$
 install(FILES \"\${CMAKE_BINARY_DIR}/scene.tool\" DESTINATION tools COMPONENT Development)
 # Test dependencies can register install rules before their libraries are built.
 install(FILES \"\${CMAKE_BINARY_DIR}/unbuilt-gmock.lib\" DESTINATION lib COMPONENT gmock)
+file(WRITE \"\${CMAKE_BINARY_DIR}/core.symbols\" \"debug\")
+install(FILES \"\${CMAKE_BINARY_DIR}/core.symbols\" DESTINATION Bin COMPONENT Symbols)
 include(\"${stage_script}\")
 ")
 set(configure "${CMAKE_COMMAND}" -S "${fixture}/source" -B "${fixture}/build"
@@ -92,6 +94,24 @@ if (result EQUAL 0 OR NOT EXISTS "${fixture}/build/stage/previous" OR
     message(FATAL_ERROR "A failed install did not preserve the previous stage: ${output}${error}")
 endif ()
 message(STATUS "Stage replaced the selected combination and preserved user files and failed-install state")
+
+if (EXISTS "${fixture}/build/stage/symbols" OR EXISTS "${fixture}/build/stage/runtime/Bin/core.symbols")
+    message(FATAL_ERROR "Stage published symbols without NEMO_SEPARATE_DEBUG_SYMBOLS")
+endif ()
+execute_process(COMMAND ${configure} -DFAIL_INSTALL=OFF -DNEMO_SEPARATE_DEBUG_SYMBOLS=ON
+        RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
+if (NOT result EQUAL 0)
+    message(FATAL_ERROR "Symbols fixture configure failed: ${output}${error}")
+endif ()
+execute_process(COMMAND "${CMAKE_COMMAND}" --build "${fixture}/build" --config Release --target stage
+        RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
+if (NOT result EQUAL 0 OR NOT EXISTS "${fixture}/build/stage/symbols/Bin/core.symbols" OR
+        EXISTS "${fixture}/build/stage/runtime/Bin/core.symbols" OR
+        EXISTS "${fixture}/build/stage/sdk/Bin/core.symbols" OR
+        NOT EXISTS "${fixture}/build/stage/sdk/Bin/core.runtime")
+    message(FATAL_ERROR "Stage did not keep symbols apart from the runtime and SDK: ${output}${error}")
+endif ()
+message(STATUS "Stage published debug symbols in their own tree")
 
 file(REMOVE_RECURSE "${fixture}/build/stage")
 file(CREATE_LINK "${fixture}/external" "${fixture}/build/stage" SYMBOLIC RESULT link_result)
