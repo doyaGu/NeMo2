@@ -46,16 +46,20 @@ file(WRITE "${fixture}/build.log" "${output}${error}")
 if (NOT result EQUAL 0)
     message(FATAL_ERROR "Stage did not build its install inputs:\n${output}${error}")
 endif ()
-if (NOT EXISTS "${fixture}/build/stage/Bin/core.runtime" OR
-        NOT EXISTS "${fixture}/build/stage/tools/scene.tool")
+if (NOT EXISTS "${fixture}/build/stage/runtime/Bin/core.runtime" OR
+        NOT EXISTS "${fixture}/build/stage/sdk/Bin/core.runtime" OR
+        NOT EXISTS "${fixture}/build/stage/sdk/tools/scene.tool")
     message(FATAL_ERROR "Stage omitted a runtime or development artifact")
 endif ()
-if (EXISTS "${fixture}/build/stage/lib/unbuilt-gmock.lib")
+if (EXISTS "${fixture}/build/stage/runtime/tools")
+    message(FATAL_ERROR "Stage runtime tree contains development artifacts")
+endif ()
+if (EXISTS "${fixture}/build/stage/sdk/lib/unbuilt-gmock.lib")
     message(FATAL_ERROR "Stage installed a test-only dependency")
 endif ()
 message(STATUS "Stage built and installed its runtime and development inputs")
 
-if (NOT EXISTS "${fixture}/build/stage/Bin/optional.runtime")
+if (NOT EXISTS "${fixture}/build/stage/runtime/Bin/optional.runtime")
     message(FATAL_ERROR "Initial stage omitted optional module")
 endif ()
 file(MAKE_DIRECTORY "${fixture}/external")
@@ -67,8 +71,9 @@ if (NOT result EQUAL 0)
 endif ()
 execute_process(COMMAND "${CMAKE_COMMAND}" --build "${fixture}/build" --config Release --target stage
         RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
-if (NOT result EQUAL 0 OR EXISTS "${fixture}/build/stage/Bin/optional.runtime" OR
-        NOT EXISTS "${fixture}/build/stage/Bin/core.runtime")
+if (NOT result EQUAL 0 OR EXISTS "${fixture}/build/stage/runtime/Bin/optional.runtime" OR
+        EXISTS "${fixture}/build/stage/sdk/Bin/optional.runtime" OR
+        NOT EXISTS "${fixture}/build/stage/runtime/Bin/core.runtime")
     message(FATAL_ERROR "Stage retained an old combination or lost a current artifact: ${output}${error}")
 endif ()
 if (NOT EXISTS "${fixture}/external/keep" OR EXISTS "${fixture}/external/Bin")
@@ -83,7 +88,7 @@ endif ()
 execute_process(COMMAND "${CMAKE_COMMAND}" --build "${fixture}/build" --config Release --target stage
         RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
 if (result EQUAL 0 OR NOT EXISTS "${fixture}/build/stage/previous" OR
-        NOT EXISTS "${fixture}/build/stage/Bin/core.runtime")
+        NOT EXISTS "${fixture}/build/stage/runtime/Bin/core.runtime")
     message(FATAL_ERROR "A failed install did not preserve the previous stage: ${output}${error}")
 endif ()
 message(STATUS "Stage replaced the selected combination and preserved user files and failed-install state")

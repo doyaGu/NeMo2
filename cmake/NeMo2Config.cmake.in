@@ -1,0 +1,70 @@
+@PACKAGE_INIT@
+
+# NeMo2 SDK package.
+#
+#   find_package(NeMo2 CONFIG REQUIRED)
+#   target_link_libraries(MyApp PRIVATE NeMo2::CK2 NeMo2::VxMath)
+#   nemo2_deploy_runtime(DESTINATION .)
+#
+# NeMo2::VxMath, NeMo2::CK2 and (when built) NeMo2::CK2_3D name the shared or
+# static library this SDK contains. NeMo2_LINKAGE is "shared" or "static".
+
+include(CMakeFindDependencyMacro)
+
+set(_NeMo2_cmake_dir "${CMAKE_CURRENT_LIST_DIR}/..")
+get_filename_component(NeMo2_PREFIX "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+
+find_dependency(VxMath CONFIG PATHS "${_NeMo2_cmake_dir}" NO_DEFAULT_PATH)
+find_dependency(CK2 CONFIG PATHS "${_NeMo2_cmake_dir}" NO_DEFAULT_PATH)
+if (EXISTS "${_NeMo2_cmake_dir}/CKRenderEngine/CKRenderEngineConfig.cmake")
+    find_dependency(CKRenderEngine CONFIG PATHS "${_NeMo2_cmake_dir}" NO_DEFAULT_PATH)
+endif ()
+
+function(_nemo2_define_target name)
+    if (TARGET NeMo2::${name})
+        return()
+    endif ()
+    foreach (candidate IN LISTS ARGN)
+        if (TARGET ${candidate})
+            add_library(NeMo2::${name} INTERFACE IMPORTED)
+            target_link_libraries(NeMo2::${name} INTERFACE ${candidate})
+            return()
+        endif ()
+    endforeach ()
+endfunction()
+
+_nemo2_define_target(VxMath VxMath::VxMath VxMath::VxMathStatic)
+_nemo2_define_target(CK2 CK2 CK2Static)
+_nemo2_define_target(CK2_3D CKRenderEngine::CK2_3D CKRenderEngine::CK2_3DStatic)
+
+set(NeMo2_LINKAGE "@NEMO2_PACKAGE_LINKAGE@")
+set(NeMo2_MANIFEST "${NeMo2_PREFIX}/Bin/NeMo2-manifest.json")
+
+# nemo2_deploy_runtime(DESTINATION <dir> [COMPONENT <component>])
+#
+# Installs this SDK's redistributable runtime (Bin, RenderEngines, Managers,
+# Plugins, BuildingBlocks, Fonts and Licenses) below <dir> of the caller's
+# install prefix, in the layout CK2 expects. Headers, import/static libraries,
+# development symlinks and CMake files are not copied.
+function(nemo2_deploy_runtime)
+    cmake_parse_arguments(PARSE_ARGV 0 arg "" "DESTINATION;COMPONENT" "")
+    if (NOT DEFINED arg_DESTINATION)
+        message(FATAL_ERROR "nemo2_deploy_runtime: DESTINATION is required")
+    endif ()
+    if (NOT arg_COMPONENT)
+        set(arg_COMPONENT Runtime)
+    endif ()
+    foreach (directory IN ITEMS Bin RenderEngines Managers Plugins BuildingBlocks Fonts Licenses)
+        if (NOT IS_DIRECTORY "${NeMo2_PREFIX}/${directory}")
+            continue()
+        endif ()
+        install(DIRECTORY "${NeMo2_PREFIX}/${directory}"
+                DESTINATION "${arg_DESTINATION}"
+                COMPONENT "${arg_COMPONENT}"
+                USE_SOURCE_PERMISSIONS
+                # Unversioned lib<name>.so/.dylib entries are linker namelinks.
+                REGEX "/Bin/lib[^/.]+\\.(so|dylib)$" EXCLUDE)
+    endforeach ()
+endfunction()
+
+check_required_components(NeMo2)

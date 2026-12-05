@@ -16,10 +16,17 @@ string(RANDOM LENGTH 16 ALPHABET 0123456789abcdef id)
 set(snapshot "${build}/.nemo-stage-${id}")
 set(backup "${build}/.nemo-stage-previous-${id}")
 file(MAKE_DIRECTORY "${snapshot}")
-foreach (component Runtime Development)
+# runtime/ is what an application redistributes. sdk/ adds headers, import and
+# static libraries, CMake packages and tools to the same runtime tree, so the
+# exported shared-library locations resolve inside the SDK prefix.
+foreach (tree_component IN ITEMS
+        runtime:Runtime sdk:Runtime sdk:Development sdk:Unspecified)
+    string(REPLACE ":" ";" tree_component "${tree_component}")
+    list(GET tree_component 0 tree)
+    list(GET tree_component 1 component)
     execute_process(COMMAND "${CMAKE_COMMAND}" -E env --unset=DESTDIR
             "${CMAKE_COMMAND}" --install "${build}" --config "${NEMO_STAGE_CONFIG}"
-            --prefix "${snapshot}" --component "${component}"
+            --prefix "${snapshot}/${tree}" --component "${component}"
             RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
     if (NOT result EQUAL 0)
         file(REMOVE_RECURSE "${snapshot}")

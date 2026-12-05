@@ -41,9 +41,29 @@ The configure matrix is `<platform>-<mode>`:
 
 Modes are `runtime`, `static`, and `tests`. Build presets append `-release`;
 `-stage-release` builds and installs the selected libraries and modules using
-their existing Runtime and Development install rules. The destination is always
-is `build/<configure-preset>/stage`. NeMo2 stages libraries, headers, module
-configuration, fonts, and SDL3; application packages are assembled downstream.
+their existing Runtime and Development install rules into two trees:
+
+| Tree | Contents |
+|------|----------|
+| `build/<configure-preset>/stage/runtime` | What an application redistributes: `Bin/`, `RenderEngines/`, `Managers/`, `Plugins/`, `BuildingBlocks/`, `Fonts/`, `Licenses/` and SDL3 |
+| `build/<configure-preset>/stage/sdk` | The same runtime plus headers, import and static libraries, CMake packages and tools |
+
+Application packages are assembled downstream.
+
+### Runtime layout
+
+Loadable modules (render engines, managers, readers and building blocks) are
+found by directory scans, so each ships as one unversioned file with the same
+name on every platform: `CK2_3D.dll`, `CK2_3D.dylib`, `CK2_3D.so`. The linked
+core libraries keep their platform names (`libCK2.so.0`, `libCK2.0.dylib`); their
+unversioned development symlinks belong to the SDK only.
+
+`Licenses/` holds the license text of NeMo2 and of each third-party component
+compiled into the configured runtime (SDL3, stb, SIMDe, miniz, libx87 and its
+Bochs SoftFloat sources, Qhull), with an index in
+`Licenses/THIRD_PARTY_NOTICES.txt`. `Bin/NeMo2-manifest.json` records the engine
+version, the revision of each component repository when CMake last configured,
+the platform, architecture, linkage and the selected modules.
 
 ## Options and tests
 
@@ -141,7 +161,7 @@ target_link_libraries(MyApplication PRIVATE CK2 VxMath)
 Static applications continue to link and register their selected plugins through
 the existing CK2 interfaces.
 
-The `stage` target creates a new Runtime/Development snapshot in the build
+The `stage` target creates new runtime and SDK snapshots in the build
 directory and replaces `build/stage` only after installation succeeds. Changing
 the combination removes old staged artifacts; a failed install preserves the
 previous stage. The stage directory is owned by the build and must not be a
@@ -254,8 +274,10 @@ Each context owns its debug output gate, log file, render counters, frame-cost
 sampling window and diagnostic log limits. Calls through the renderer and its
 rasterizer modules select that context and restore the caller's scope on return.
 Without an explicit `Debug.LogPath`, contexts use separate
-`CK2_3D_Debug.context-<id>.log` files beside the renderer module. An explicit path
-is honored and opened for append; selecting the same path deliberately combines
+`CK2_3D_Debug.context-<id>.log` files in the application's user configuration
+directory (see `VxSetUserConfigProfile`), so logging works when the engine is
+installed read-only. The FF JIT cache defaults to `CKSdlGpuCache/` in the same
+directory. An explicit path is honored and opened for append; selecting the same path deliberately combines
 the output. Unbound diagnostic calls retain the legacy fallback.
 
 `CKGetRenderDiagnostics(context, &snapshot, sizeof(snapshot))` from
@@ -362,6 +384,22 @@ validation layer. Static scenes can be captured with one requested frame to
 review their inputs without presenting preceding frames.
 
 ## Application integration
+
+### Using an installed SDK
+
+```cmake
+find_package(NeMo2 CONFIG REQUIRED)  # CMAKE_PREFIX_PATH=<stage/sdk>
+target_link_libraries(MyApplication PRIVATE NeMo2::CK2 NeMo2::VxMath)
+nemo2_deploy_runtime(DESTINATION .)  # Bin/, RenderEngines/, ..., Licenses/
+```
+
+`NeMo2::VxMath`, `NeMo2::CK2` and `NeMo2::CK2_3D` name the library form the SDK
+contains; `NeMo2_LINKAGE` is `shared` or `static`. `nemo2_deploy_runtime` installs
+the redistributable runtime tree without headers, development symlinks or CMake
+files. `RCK*` implementation headers are installed under
+`include/NeMo2/private/` for building blocks that need them.
+
+### Building from source
 
 ```cmake
 set(NEMO_BUILD_STATIC ON CACHE BOOL "")
