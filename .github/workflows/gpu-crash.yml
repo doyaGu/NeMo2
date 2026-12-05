@@ -82,7 +82,7 @@ jobs:
           cl /nologo /EHsc /O2 /DPROBE_D3D12_SDK_VERSION=620 cmake/ProbeD3D12Runtime.cpp "/Fo$binary/probe-agility.obj" "/Fe$binary/probe-agility.exe" d3d12.lib dxgi.lib user32.lib
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $sdlSource = Join-Path $env:RUNNER_TEMP 'SDL-presentation-probe'
-          git clone --depth 1 --branch release-3.4.20 https://github.com/libsdl-org/SDL.git $sdlSource
+          git clone --depth 1 --branch release-3.4.22 https://github.com/libsdl-org/SDL.git $sdlSource
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cl /nologo /EHsc /O2 "/I$sdlSource/include" cmake/ProbeSdlGpuPresent.cpp "/Fo$binary/probe-sdl.obj" "/Fe$binary/probe-sdl.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -11,7 +11,7 @@ if (NEMO_MODULE_SELECTION_EXPLICIT AND NOT "physics_RT" IN_LIST NEMO_SELECTED_MO
 endif ()
 nemo_test_option(IVP_BUILD_TESTS ${NEMO_BUILD_TESTS} ${_nemo_ivp_tests})
 
-find_package(SDL3 3.4.20 CONFIG REQUIRED)
+find_package(SDL3 3.4.22 CONFIG REQUIRED)
 
 foreach (_component IN ITEMS VXMATH CK2 CKRE)
     if (NEMO_BUILD_STATIC)

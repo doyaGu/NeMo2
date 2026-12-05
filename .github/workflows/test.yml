@@ -143,7 +143,7 @@ jobs:
       id: sdl
       uses: libsdl-org/setup-sdl@a966470e7d9b6a5c93eec3f08d5dac370325c860
       with:
-        version: 3.4.20
+        version: 3.4.22
         cmake-generator: ${{ matrix.platform.sdl_cmake_generator }}
         cmake-arguments: ${{ matrix.platform.sdl_cmake_arguments }}
         discriminator: ${{ matrix.platform.sdl_discriminator }}
@@ -155,7 +155,7 @@ jobs:
       id: cache-key
       run: |
         $imageVersion = $env:ImageVersion
-        $sharedPrefix = "nemo-build-v2-${{ matrix.platform.name }}-${{ matrix.linkage.name }}-${imageVersion}-sdl3.4.20-${{ hashFiles('CMakePresets.json', 'cmake/NeMo2Compiler.cmake', 'cmake/NeMo2LinkCache.cmake') }}-"
+        $sharedPrefix = "nemo-build-v2-${{ matrix.platform.name }}-${{ matrix.linkage.name }}-${imageVersion}-sdl3.4.22-${{ hashFiles('CMakePresets.json', 'cmake/NeMo2Compiler.cmake', 'cmake/NeMo2LinkCache.cmake') }}-"
         $prefix = $sharedPrefix
         if ('${{ matrix.cache_profile }}' -ne 'build') {
           $prefix = $sharedPrefix.Replace('nemo-build-v2-', 'nemo-${{ matrix.cache_profile }}-v1-')
@@ -387,7 +387,7 @@ jobs:
       id: sdl
       uses: libsdl-org/setup-sdl@a966470e7d9b6a5c93eec3f08d5dac370325c860
       with:
-        version: 3.4.20
+        version: 3.4.22
         build-type: Release
         cmake-arguments: --no-warn-unused-cli
         install-linux-dependencies: true
@@ -397,7 +397,7 @@ jobs:
       shell: pwsh
       run: |
         $imageVersion = $env:ImageVersion
-        "prefix=nemo-build-v2-linux-x64-full-tests-${imageVersion}-sdl3.4.20-${{ hashFiles('CMakePresets.json', 'cmake/NeMo2Compiler.cmake', 'cmake/NeMo2LinkCache.cmake') }}-" >> $env:GITHUB_OUTPUT
+        "prefix=nemo-build-v2-linux-x64-full-tests-${imageVersion}-sdl3.4.22-${{ hashFiles('CMakePresets.json', 'cmake/NeMo2Compiler.cmake', 'cmake/NeMo2LinkCache.cmake') }}-" >> $env:GITHUB_OUTPUT
         "legacy-test=nemo-test-v1-linux-x64-full-tests-${imageVersion}-" >> $env:GITHUB_OUTPUT
 
     - name: Restore incremental build

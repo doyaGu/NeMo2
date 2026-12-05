@@ -52,7 +52,7 @@ file(WRITE "${{CMAKE_BINARY_DIR}}/selection.txt"
         sdl.mkdir()
         (sdl / 'SDL3Config.cmake').write_text('add_library(SDL3::SDL3 INTERFACE IMPORTED)\n')
         (sdl / 'SDL3ConfigVersion.cmake').write_text(
-            'set(PACKAGE_VERSION 3.4.20)\nset(PACKAGE_VERSION_COMPATIBLE TRUE)\n')
+            'set(PACKAGE_VERSION 3.4.22)\nset(PACKAGE_VERSION_COMPATIBLE TRUE)\n')
         source = self.source / 'Source'
         source.mkdir()
         shutil.copyfile(ENGINE / 'Source/CMakeLists.txt', source / 'CMakeLists.txt')
