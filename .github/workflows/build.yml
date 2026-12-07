@@ -1,7 +1,7 @@
 name: Build engine
 
 on:
-  # Nightly, and only when main has commits the last nightly did not build.
+  # Nightly, when the default branch has changes since the last successful nightly.
   schedule:
     - cron: "0 19 * * *"
   workflow_call:

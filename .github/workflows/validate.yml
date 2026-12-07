@@ -2,9 +2,9 @@ name: Validate
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "sdl" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "sdl" ]
   workflow_call:
   workflow_dispatch:
 
