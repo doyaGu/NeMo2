@@ -322,6 +322,14 @@ jobs:
       id: selected-tests
       if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name) }}
       run: |
+        if ($IsLinux -and '${{ inputs.test-name }}' -eq 'sdl_gpu_ffp_pixel_tests') {
+          $build = 'build/${{ matrix.platform.preset }}-${{ matrix.linkage.name }}'
+          xvfb-run -a /usr/bin/time -v ctest --test-dir $build -C Release --verbose --no-tests=error -R '^sdl_gpu_ffp_(pixel|pipeline_cache)_tests$' --output-junit "$PWD/$build/ctest-results.xml"
+          $testExit = $LASTEXITCODE
+          "has_tests=true" >> $env:GITHUB_OUTPUT
+          "require_gtest=false" >> $env:GITHUB_OUTPUT
+          exit $testExit
+        }
         $arguments = @('-B', '.github/scripts/ctest_selection.py', '--build-dir', 'build/${{ matrix.platform.preset }}-${{ matrix.linkage.name }}', '--selection', '${{ needs.changes.outputs.selection }}')
         if ($IsLinux -and '${{ contains(fromJSON(needs.changes.outputs.modules), 'renderengine') }}' -eq 'true') {
           xvfb-run -a python3 @arguments
