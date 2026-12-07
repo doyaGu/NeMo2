@@ -318,6 +318,24 @@ jobs:
         echo "Mesa Vulkan driver: $mesa_version (requires fixed-point rounding from Mesa 26)"
         dpkg --compare-versions "$mesa_version" ge 26.0.0
 
+    - name: Diagnose Linux FFP test
+      if: ${{ startsWith(matrix.platform.name, 'linux-') && inputs.test-name == 'sdl_gpu_ffp_pixel_tests' }}
+      shell: bash
+      run: |
+        build="$PWD/build/${{ matrix.platform.preset }}-${{ matrix.linkage.name }}"
+        export NEMO_USER_CONFIG_HOME="$build/Testing/user-config"
+        cd "$build/Source/RenderEngine/tests"
+        for threads in default 2; do
+          if [ "$threads" != default ]; then export LP_NUM_THREADS="$threads"; fi
+          echo "--- lavapipe worker count: $threads ---"
+          set +e
+          xvfb-run -a timeout --kill-after=10s 90s stdbuf -oL -eL "$build/bin/sdl_gpu_ffp_pixel_tests"
+          result=$?
+          set -e
+          echo "Result: $result"
+          if [ "$threads" = 2 ]; then exit "$result"; fi
+        done
+
     - name: Test selected modules
       id: selected-tests
       if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name) }}
