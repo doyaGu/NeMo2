@@ -18,7 +18,7 @@ _Avoid_: exact legacy clone, public SDK promise
 The three classes are implementation-bearing bases, not pure interface-only classes. Rasterizer/driver ownership, enumeration, descriptions, and ordinary Context bookkeeping stay in their base implementation so concrete rasterizers only repeat behavior that genuinely differs.
 
 **Concrete Rasterizer Context**:
-The complete SDL_GPU `CKRasterizerContext` implementation. It owns lifecycle, resources, native handles, transfers, presentation, and native command submission. It contains the fixed-function implementation directly; it does not sit behind a second graphics interface.
+Each concrete `CKRasterizerContext` implements SDL_GPU or OpenGL. It owns lifecycle, resources, native handles, transfers, presentation, and native command submission. It contains the fixed-function implementation directly; it does not sit behind a second graphics interface.
 _Avoid_: backend adapter, provider, translation wrapper
 
 **CKFFPLib component**:
@@ -36,10 +36,19 @@ _Avoid_: legacy feature list, best-effort compatibility
 ## Implementation direction
 
 ```text
-CKSdlGpuRasterizerContext ── owns a CKFFPLib component
+CKSdlGpuRasterizerContext ── CKFFPLib state and draw resolution ── SDL_GPU
+CKGLRasterizerContext     ── CKFFPLib state and draw resolution ── OpenGL 3.3 Core
 ```
 
 There is no production `CKBackend*` interface between a context and its graphics API. Shared code is ordinary state/conversion/cache code with explicit inputs and outputs. Native resource creation, command encoding, synchronization, and presentation stay in the concrete context so hot calls are direct and backend-specific facilities remain usable.
+
+OpenGL contexts resolve functions and own GL object names, sampler state,
+uniform buffers, readback fences and program caches independently. The GL
+implementation uses the common homogeneous depth and render-target origin
+conventions. It renders the window through a texture, flipping once when
+copying to the default framebuffer. Readbacks and texture copies use the same
+top row as the engine. A borrowed context restores host state after a scene
+or standalone operation. An external back buffer leaves presentation to the host.
 
 ## Example dialogue
 

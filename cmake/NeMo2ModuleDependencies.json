@@ -1,4 +1,5 @@
 {
+  "CKGLRasterizer": ["CK2_3D"],
   "CKSdlGpuRasterizer": ["CK2_3D"],
   "3DTrans": ["CK2_3D"],
   "BuildingBlocksAddons1": ["CK2_3D", "SdlInputManager", "SdlSoundManager"],

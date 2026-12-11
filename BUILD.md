@@ -158,7 +158,26 @@ Runtime dependencies are declared in `cmake/NeMo2ModuleDependencies.json` and
 resolved recursively. For example, `TT_ParticleSystems_RT` adds `CK2_3D`,
 `Sounds` adds `SdlSoundManager`, and `TT_Toolbox_RT` adds rendering, input and
 sound modules. Selecting a renderer-dependent behavior does not select a GPU
-rasterizer. Select `CKSdlGpuRasterizer` explicitly when needed; it adds `CK2_3D`.
+rasterizer. Both `CKGLRasterizer` and `CKSdlGpuRasterizer` independently add
+`CK2_3D`. Choose one of these CMake arguments for a rendering-only build.
+
+| Rendering modules | Configure argument |
+|---|---|
+| Desktop OpenGL | `-DNEMO_MODULES=CKGLRasterizer` |
+| SDL_GPU | `-DNEMO_MODULES=CKSdlGpuRasterizer` |
+| Both | `"-DNEMO_MODULES=CKSdlGpuRasterizer;CKGLRasterizer"` |
+| Built-in NULL only | `-DNEMO_MODULES=CK2_3D` |
+
+GLSL generation uses Python 3.9+. The driver compiles the embedded shader
+sources when the context needs a program. Use a desktop OpenGL 3.3 Core
+driver, or a 4.1 Core context on macOS. Linux GL tests use Mesa under Xvfb
+with OpenGL 3.3 and GLSL 330 limits. Windows x86 and x64 tests load
+a checksum-pinned Mesa llvmpipe driver from the CI runner's temporary directory.
+Windows ARM64 requires a native OpenGL driver through `SDL_OPENGL_LIBRARY`. Set `CKRE_TEST_GL_RUNTIME=OFF` on build
+hosts lacking a GL driver. Run the GL tests serially with
+`ctest -j1 -R '^opengl_.*_pixel_tests$' --output-on-failure` and select
+`--rasterizer opengl` for a GL scene capture.
+
 `AUTO` validates the granular combination and reports missing runtime modules.
 Test dependencies are limited to selected modules; selected BB tests can
 additionally require static implementations without enabling their test suites.
@@ -289,10 +308,18 @@ GPU and JIT options can be selected in the same context-owned file:
         FFJit = 1
         FFJitCache = /path/to/project/cache
     </SdlGpu>
+    <OpenGL>
+        Debug = 0
+        ProgramCache = 1
+    </OpenGL>
 </CK2_3D>
 ```
 
-Each explicit entry takes precedence over its existing `CKRE_SDL_GPU_*`
+OpenGL entries override `CKRE_GL_DEBUG` and `CKRE_GL_PROGRAM_CACHE` for
+the current context. Program binaries are cached only on supported drivers.
+See [OpenGL host integration](Source/RenderEngine/src/CKRasterizer/CKGLRasterizer/README.md).
+
+Each SDL_GPU entry takes precedence over its existing `CKRE_SDL_GPU_*`
 environment variable. Missing entries use the environment and then the original
 built-in defaults. Values are captured at device initialization and remain
 owned by that rasterizer context. The shipped INI leaves the options commented

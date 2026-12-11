@@ -155,7 +155,7 @@ jobs:
       id: cache-key
       run: |
         $imageVersion = $env:ImageVersion
-        $sharedPrefix = "nemo-build-v2-${{ matrix.platform.name }}-${{ matrix.linkage.name }}-${imageVersion}-sdl3.4.22-${{ hashFiles('CMakePresets.json', 'cmake/NeMo2Compiler.cmake', 'cmake/NeMo2LinkCache.cmake') }}-"
+        $sharedPrefix = "nemo-build-v2-${{ matrix.platform.name }}-${{ matrix.linkage.name }}-${imageVersion}-sdl3.4.22-${{ hashFiles('CMakePresets.json', 'cmake/NeMo2Compiler.cmake', 'cmake/NeMo2LinkCache.cmake', 'cmake/NeMo2Modules.cmake', 'cmake/NeMo2ModuleDependencies.json') }}-"
         $prefix = $sharedPrefix
         if ('${{ matrix.cache_profile }}' -ne 'build') {
           $prefix = $sharedPrefix.Replace('nemo-build-v2-', 'nemo-${{ matrix.cache_profile }}-v1-')
@@ -194,6 +194,12 @@ jobs:
           # Avoid concurrent MSBuild custom steps rewriting CMake stamps.
           $diagnosticArguments += '-DCMAKE_SUPPRESS_REGENERATION=ON'
           $diagnosticArguments += '-DCKRE_TEST_D3D12_SDK_VERSION=620'
+          # The pinned Mesa binaries support x86 and x64. ARM64 needs a native ICD.
+          if ('${{ matrix.platform.name }}' -eq 'windows-arm64' -and -not $env:SDL_OPENGL_LIBRARY) {
+            $diagnosticArguments += '-DCKRE_TEST_GL_RUNTIME=OFF'
+          } else {
+            $diagnosticArguments += '-DCKRE_TEST_GL_RUNTIME=ON'
+          }
         }
         if ($IsWindows -and '${{ inputs.gpu-debug }}' -eq 'true') {
           $diagnosticArguments += '-DCMAKE_C_FLAGS_RELEASE=/O2 /Ob2 /DNDEBUG /Zi'
@@ -213,9 +219,15 @@ jobs:
       run: cmake --build --preset ${{ matrix.platform.preset }}-${{ matrix.linkage.name }}-stage-release --parallel $([Environment]::ProcessorCount)
 
     - name: Setup Windows software rasterizer
+      env:
+        REQUESTED_TEST: ${{ inputs.test-name }}
       if: ${{ contains(fromJSON(needs.changes.outputs.modules), 'renderengine') && (startsWith(matrix.platform.name, 'windows-') && (github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name))) }}
       run: |
         $architecture = '${{ matrix.platform.name }}'.Substring(8)
+        if ($architecture -ne 'arm64' -and -not $env:SDL_OPENGL_LIBRARY -and
+            (-not $env:REQUESTED_TEST -or $env:REQUESTED_TEST -match '^(opengl_|scene_capture_opengl_)')) {
+          ./cmake/SetupWindowsMesa.ps1 -Architecture $architecture
+        }
         ./cmake/SetupWindowsWarp.ps1 -Architecture $architecture -DestinationDirectory "build/${{ matrix.platform.preset }}-${{ matrix.linkage.name }}/bin/Release"
         ./cmake/SetupWindowsD3D12.ps1 -Architecture $architecture -DestinationDirectory "build/${{ matrix.platform.preset }}-${{ matrix.linkage.name }}/bin/Release/D3D12"
         $binary = (Resolve-Path "build/${{ matrix.platform.preset }}-${{ matrix.linkage.name }}/bin/Release").Path
@@ -308,7 +320,7 @@ jobs:
         path: build/${{ matrix.platform.preset }}-${{ matrix.linkage.name }}
         key: ${{ steps.build-cache.outputs.cache-primary-key }}
 
-    - name: Install Linux Vulkan test dependencies
+    - name: Install Linux Vulkan and OpenGL test dependencies
       if: ${{ contains(fromJSON(needs.changes.outputs.modules), 'renderengine') && ((github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name)) && startsWith(matrix.platform.name, 'linux-')) }}
       shell: bash
       run: |
@@ -397,7 +409,7 @@ jobs:
       shell: pwsh
       run: |
         $imageVersion = $env:ImageVersion
-        "prefix=nemo-build-v2-linux-x64-full-tests-${imageVersion}-sdl3.4.22-${{ hashFiles('CMakePresets.json', 'cmake/NeMo2Compiler.cmake', 'cmake/NeMo2LinkCache.cmake') }}-" >> $env:GITHUB_OUTPUT
+        "prefix=nemo-build-v2-linux-x64-full-tests-${imageVersion}-sdl3.4.22-${{ hashFiles('CMakePresets.json', 'cmake/NeMo2Compiler.cmake', 'cmake/NeMo2LinkCache.cmake', 'cmake/NeMo2Modules.cmake', 'cmake/NeMo2ModuleDependencies.json') }}-" >> $env:GITHUB_OUTPUT
         "legacy-test=nemo-test-v1-linux-x64-full-tests-${imageVersion}-" >> $env:GITHUB_OUTPUT
 
     - name: Restore incremental build
@@ -434,7 +446,7 @@ jobs:
         path: build/linux-x64-tests
         key: ${{ steps.build-cache.outputs.cache-primary-key }}
 
-    - name: Install Linux Vulkan test dependencies
+    - name: Install Linux Vulkan and OpenGL test dependencies
       run: |
         sudo apt-get update
         sudo apt-get install -y xvfb mesa-vulkan-drivers

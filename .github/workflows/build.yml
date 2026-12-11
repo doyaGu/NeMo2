@@ -11,6 +11,11 @@ on:
         description: "Optional comma-separated procedural scenes to capture instead of staging"
         type: string
         default: ""
+      capture-rasterizer:
+        description: "Rasterizer for the selected scenes"
+        type: choice
+        options: [sdlgpu, opengl]
+        default: sdlgpu
       capture-frames:
         description: "Frames per scene capture"
         type: number
@@ -105,6 +110,7 @@ jobs:
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 4
       CAPTURE_SCENES: ${{ inputs.capture-scenes }}
+      CAPTURE_RASTERIZER: ${{ inputs.capture-rasterizer || 'sdlgpu' }}
       CKRE_SDL_GPU_DRIVER: ${{ startsWith(matrix.platform.name, 'windows-') && 'direct3d12' || startsWith(matrix.platform.name, 'linux-') && 'vulkan' || 'metal' }}
       SDL_VIDEODRIVER: ${{ startsWith(matrix.platform.name, 'linux-') && 'x11' || '' }}
 
@@ -143,7 +149,7 @@ jobs:
       id: cache-key
       run: |
         $imageVersion = $env:ImageVersion
-        "prefix=nemo-build-v2-${{ matrix.platform.name }}-${{ matrix.linkage.name }}-${imageVersion}-sdl3.4.22-${{ hashFiles('CMakePresets.json', 'cmake/NeMo2Compiler.cmake', 'cmake/NeMo2LinkCache.cmake') }}-" >> $env:GITHUB_OUTPUT
+        "prefix=nemo-build-v2-${{ matrix.platform.name }}-${{ matrix.linkage.name }}-${imageVersion}-sdl3.4.22-${{ hashFiles('CMakePresets.json', 'cmake/NeMo2Compiler.cmake', 'cmake/NeMo2LinkCache.cmake', 'cmake/NeMo2Modules.cmake', 'cmake/NeMo2ModuleDependencies.json') }}-" >> $env:GITHUB_OUTPUT
         "legacy-test=nemo-test-v1-${{ matrix.platform.name }}-${{ matrix.linkage.name }}-${imageVersion}-" >> $env:GITHUB_OUTPUT
         "legacy-build=nemo-build-v1-${{ matrix.platform.name }}-${{ matrix.linkage.name }}-${imageVersion}-" >> $env:GITHUB_OUTPUT
 
@@ -187,7 +193,8 @@ jobs:
       run: |
         if ($env:CAPTURE_SCENES) {
           if ('${{ matrix.linkage.name }}' -ne 'runtime') { throw 'Scene capture requires runtime linkage' }
-          cmake --build build/${{ matrix.platform.preset }}-runtime --config Release --target ckre_scene_capture CK2_3D CKSdlGpuRasterizer --parallel $([Environment]::ProcessorCount)
+          $provider = if ($env:CAPTURE_RASTERIZER -eq 'opengl') { 'CKGLRasterizer' } else { 'CKSdlGpuRasterizer' }
+          cmake --build build/${{ matrix.platform.preset }}-runtime --config Release --target ckre_scene_capture CK2_3D $provider --parallel $([Environment]::ProcessorCount)
         } else {
           cmake --build --preset ${{ matrix.platform.preset }}-${{ matrix.linkage.name }}-stage-release --parallel $([Environment]::ProcessorCount)
         }
@@ -209,13 +216,20 @@ jobs:
       shell: bash
       run: |
         sudo apt-get update
-        sudo apt-get install -y xvfb mesa-vulkan-drivers
+        sudo apt-get install -y xvfb mesa-vulkan-drivers libgl1-mesa-dri libglx-mesa0
 
     - name: Setup scene capture on Windows
       if: ${{ env.CAPTURE_SCENES != '' && startsWith(matrix.platform.name, 'windows-') }}
       run: |
         $binary = (Resolve-Path 'build/${{ matrix.platform.preset }}-runtime/bin/Release').Path
         $architecture = '${{ matrix.platform.name }}'.Substring(8)
+        if ($env:CAPTURE_RASTERIZER -eq 'opengl') {
+          if (-not $env:SDL_OPENGL_LIBRARY) {
+            if ($architecture -eq 'arm64') { throw 'ARM64 OpenGL capture requires a native desktop driver' }
+            ./cmake/SetupWindowsMesa.ps1 -Architecture $architecture
+          }
+          return
+        }
         ./cmake/SetupWindowsWarp.ps1 -Architecture $architecture -DestinationDirectory $binary
         ./cmake/SetupWindowsD3D12.ps1 -Architecture $architecture -DestinationDirectory "$binary/D3D12"
         # The app selector stores an exact Windows executable path.
@@ -229,6 +243,7 @@ jobs:
       timeout-minutes: 3
       env:
         CAPTURE_FRAMES: ${{ inputs.capture-frames }}
+        CKRE_GL_DEBUG: ${{ inputs.capture-validation && '1' || '0' }}
         CKRE_SDL_GPU_DEBUG: ${{ inputs.capture-validation && '1' || '0' }}
       run: |
         $root = (Resolve-Path 'build/${{ matrix.platform.preset }}-runtime').Path
@@ -243,7 +258,7 @@ jobs:
         $output = New-Item -ItemType Directory -Force -Path "$root/scene-references"
         foreach ($scene in $env:CAPTURE_SCENES.Split(',')) {
           if ($scene -notmatch '^[a-z0-9_]+$') { throw 'Invalid scene name' }
-          $arguments = @('--render-engine-dir', $engine, '--rasterizer', 'sdlgpu', '--scene', $scene, '--size', '640x480', '--frames', $env:CAPTURE_FRAMES, '--out', $output.FullName)
+          $arguments = @('--render-engine-dir', $engine, '--rasterizer', $env:CAPTURE_RASTERIZER, '--scene', $scene, '--size', '640x480', '--frames', $env:CAPTURE_FRAMES, '--out', $output.FullName)
           if ($IsLinux) { xvfb-run -a $tool @arguments 2>&1 | Tee-Object -FilePath "$output/$scene.log" }
           else { & $tool @arguments 2>&1 | Tee-Object -FilePath "$output/$scene.log" }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

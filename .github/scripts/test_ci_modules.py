@@ -64,9 +64,13 @@ file(WRITE "${{CMAKE_BINARY_DIR}}/selection.txt"
             'RenderEngine': '''
 cmake_minimum_required(VERSION 3.25)
 option(CKRE_BUILD_SDL_GPU_RASTERIZER "" ON)
+option(CKRE_BUILD_GL_RASTERIZER "" ON)
 fixture_module(CK2_3D CKRE)
 if(CKRE_BUILD_SDL_GPU_RASTERIZER)
     fixture_module(CKSdlGpuRasterizer CKRE)
+endif()
+if(CKRE_BUILD_GL_RASTERIZER)
+    fixture_module(CKGLRasterizer CKRE)
 endif()
 set_property(GLOBAL PROPERTY CKRE_RUNTIME_CONFIGS CK2_3D.ini)
 ''',
@@ -143,6 +147,14 @@ endforeach()
         result = self.configure('CKSdlGpuRasterizer;CKSdlGpuRasterizer')
         self.assertEqual(set(result['targets'].split(';')),
                          {'VxMath', 'CK2', 'CK2_3D', 'CKSdlGpuRasterizer'})
+
+    def test_rasterizers_can_be_selected_independently(self):
+        for names in ([], ['CKGLRasterizer'], ['CKSdlGpuRasterizer'],
+                      ['CKSdlGpuRasterizer', 'CKGLRasterizer']):
+            with self.subTest(names=names):
+                result = self.configure(';'.join(names) or 'CK2_3D')
+                self.assertEqual(set(result['targets'].split(';')),
+                                 {'VxMath', 'CK2', 'CK2_3D', *names})
 
     def test_all_selects_the_available_catalogue(self):
         result = self.configure('ALL')

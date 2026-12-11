@@ -2,7 +2,7 @@
 include_guard(GLOBAL)
 
 set(_nemo_core_modules VxMath CK2)
-set(_nemo_render_modules CK2_3D CKSdlGpuRasterizer)
+set(_nemo_render_modules CK2_3D CKSdlGpuRasterizer CKGLRasterizer)
 set(_nemo_manager_modules SdlInputManager SdlSoundManager ParameterOperations)
 set(_nemo_plugin_modules AVIReader ImageReader WavReader VirtoolsLoader)
 set(_nemo_bb_modules
@@ -103,6 +103,10 @@ function(nemo_configure_modules)
     endforeach ()
     # Normal variables shadow module-enable cache entries for this configuration
     # only. Returning to AUTO restores the caller's existing granular options.
+    set(CKRE_BUILD_GL_RASTERIZER OFF PARENT_SCOPE)
+    if ("CKGLRasterizer" IN_LIST modules)
+        set(CKRE_BUILD_GL_RASTERIZER ON PARENT_SCOPE)
+    endif ()
     set(CKRE_BUILD_SDL_GPU_RASTERIZER OFF PARENT_SCOPE)
     if ("CKSdlGpuRasterizer" IN_LIST modules)
         set(CKRE_BUILD_SDL_GPU_RASTERIZER ON PARENT_SCOPE)

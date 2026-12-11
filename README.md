@@ -1,7 +1,7 @@
 # NeMo2
 
 NeMo2 is a C++ reimplementation of the Virtools runtime. It includes the behavior
-engine, math library, SDL_GPU rasterizer, input and sound managers, file readers,
+engine, math library, SDL_GPU and OpenGL rasterizers, input and sound managers, file readers,
 and building blocks.
 
 ## Build
@@ -36,7 +36,7 @@ staging, and incremental builds.
 |------|------------|---------|
 | `Source/VxMath` | [VxMath](https://github.com/doyaGu/VxMath) | Math, platform utilities, configuration, fonts |
 | `Source/CK2` | [CK2](https://github.com/doyaGu/CK2) | Behavior engine and serialization |
-| `Source/RenderEngine` | [CKRenderEngine](https://github.com/doyaGu/CKRenderEngine) | Rendering and SDL_GPU rasterizer |
+| `Source/RenderEngine` | [CKRenderEngine](https://github.com/doyaGu/CKRenderEngine) | Rendering, SDL_GPU and OpenGL rasterizers |
 | `Source/Managers/ParameterOperations` | [CKParameterOperations](https://github.com/doyaGu/CKParameterOperations) | Parameter operations |
 | `Source/Managers/SdlInputManager` | [SdlInputManager](https://github.com/doyaGu/SdlInputManager) | Input |
 | `Source/Managers/SdlSoundManager` | [SdlSoundManager](https://github.com/doyaGu/SdlSoundManager) | Sound |
