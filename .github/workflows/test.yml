@@ -8,6 +8,9 @@ on:
         type: string
         required: false
         default: ""
+      target:
+        type: string
+        default: all
   workflow_dispatch:
     inputs:
       modules:
@@ -332,6 +335,9 @@ jobs:
 
     - name: Test selected modules
       id: selected-tests
+      env:
+        # Keep the software rasterizer within the hosted runner's CPU budget.
+        LP_NUM_THREADS: ${{ startsWith(matrix.platform.name, 'linux-') && '2' || '' }}
       if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name) }}
       run: |
         $arguments = @('-B', '.github/scripts/ctest_selection.py', '--build-dir', 'build/${{ matrix.platform.preset }}-${{ matrix.linkage.name }}', '--selection', '${{ needs.changes.outputs.selection }}')
@@ -457,6 +463,7 @@ jobs:
     - name: Run full test suite
       env:
         SDL_VIDEODRIVER: x11
+        LP_NUM_THREADS: 2
         CKRE_SDL_GPU_DRIVER: vulkan
       run: xvfb-run -a ctest --preset linux-x64-tests-release --no-tests=error --output-junit "${{ github.workspace }}/build/linux-x64-tests/ctest-results.xml"
 

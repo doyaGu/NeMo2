@@ -1,7 +1,7 @@
 name: Build engine
 
 on:
-  # Nightly, and only when main has commits the last nightly did not build.
+  # Nightly, when the default branch has changes since the last successful nightly.
   schedule:
     - cron: "0 19 * * *"
   workflow_call:
@@ -22,6 +22,10 @@ on:
         default: 5
       capture-validation:
         description: "Enable the GPU validation layer during scene capture"
+        type: boolean
+        default: false
+      run-tests:
+        description: "Run the full test suite for the selected build target"
         type: boolean
         default: false
       target:
@@ -83,7 +87,7 @@ jobs:
         BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         TARGET: ${{ inputs.target || 'all' }}
         CAPTURE_SCENES: ${{ inputs.capture-scenes }}
-        MODULES: changed
+        MODULES: ${{ inputs.run-tests && 'all' || 'changed' }}
         GH_TOKEN: ${{ github.token }}
       run: |
         if [ -n "$CAPTURE_SCENES" ] && [[ "$TARGET" != *-runtime ]]; then
@@ -277,7 +281,8 @@ jobs:
   test:
     name: Test nightly build
     needs: [changes, build]
-    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.changes.outputs.test == 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.run-tests) && needs.changes.outputs.test == 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     uses: ./.github/workflows/test.yml
     with:
       selection: ${{ needs.changes.outputs.selection }}
+      target: ${{ inputs.target || 'all' }}
