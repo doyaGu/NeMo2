@@ -18,7 +18,7 @@ The private C++ surface around `CKRasterizer`, `CKRasterizerDriver`, and
 _Avoid_: public SDK promise
 
 **Concrete Rasterizer Context**:
-The SDL_GPU `CKRasterizerContext` implementation owning native graphics
+An SDL_GPU or OpenGL `CKRasterizerContext` implementation owning native graphics
 resources, submission, and presentation.
 _Avoid_: backend adapter, provider
 

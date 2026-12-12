@@ -50,6 +50,28 @@ copying to the default framebuffer. Readbacks and texture copies use the same
 top row as the engine. A borrowed context restores host state after a scene
 or standalone operation. An external back buffer leaves presentation to the host.
 
+The OpenGL driver probes color and depth/stencil renderbuffers together.
+An MSAA count is usable only when both formats allocate that exact count.
+A resize prepares replacement surfaces before releasing the current ones.
+Moving the window alone keeps its external back buffer. Resizing detaches it
+without destroying the imported texture.
+
+Each context caches its vertex layouts and buffer bindings per VAO. Releasing
+a buffer invalidates every VAO that refers to it. A failed submission fence
+makes the device unavailable until the host shuts it down and recreates it.
+Pending readbacks receive one cancellation during shutdown.
+
+When the driver supports program binaries, the cache key covers the device,
+driver, shader sources and shader ABI. The loader checks the header version,
+key, format, length and checksum before submitting a binary. Both paths
+validate active attribute locations and uniform blocks. A rejected binary
+falls back to the embedded GLSL source.
+
+For targeted checks, run `opengl_program_cache_tests` for the cache format,
+`opengl_buffers_pixel_tests` for buffer updates and topology changes, and
+`opengl_interop_pixel_tests` for borrowed contexts, external textures,
+resizing and device recovery. Run GPU tests serially.
+
 ## Example dialogue
 
 > Developer: Should fixed-function state be implemented in the SDL_GPU context itself?
