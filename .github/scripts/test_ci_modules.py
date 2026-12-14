@@ -65,12 +65,16 @@ file(WRITE "${{CMAKE_BINARY_DIR}}/selection.txt"
 cmake_minimum_required(VERSION 3.25)
 option(CKRE_BUILD_SDL_GPU_RASTERIZER "" ON)
 option(CKRE_BUILD_GL_RASTERIZER "" ON)
+option(CKRE_BUILD_WEBGPU_RASTERIZER "" OFF)
 fixture_module(CK2_3D CKRE)
 if(CKRE_BUILD_SDL_GPU_RASTERIZER)
     fixture_module(CKSdlGpuRasterizer CKRE)
 endif()
 if(CKRE_BUILD_GL_RASTERIZER)
     fixture_module(CKGLRasterizer CKRE)
+endif()
+if(CKRE_BUILD_WEBGPU_RASTERIZER)
+    fixture_module(CKWebGPURasterizer CKRE)
 endif()
 set_property(GLOBAL PROPERTY CKRE_RUNTIME_CONFIGS CK2_3D.ini)
 ''',
@@ -150,7 +154,9 @@ endforeach()
 
     def test_rasterizers_can_be_selected_independently(self):
         for names in ([], ['CKGLRasterizer'], ['CKSdlGpuRasterizer'],
-                      ['CKSdlGpuRasterizer', 'CKGLRasterizer']):
+                      ['CKWebGPURasterizer'],
+                      ['CKSdlGpuRasterizer', 'CKGLRasterizer'],
+                      ['CKSdlGpuRasterizer', 'CKGLRasterizer', 'CKWebGPURasterizer']):
             with self.subTest(names=names):
                 result = self.configure(';'.join(names) or 'CK2_3D')
                 self.assertEqual(set(result['targets'].split(';')),
@@ -191,8 +197,10 @@ endforeach()
         legacy = set(self.configure('AUTO', extra=flags)['targets'].split(';'))
         self.assertIn('Logics', legacy)
         self.assertNotIn('Cameras', legacy)
-        selected = self.configure('SdlInputManager;Cameras')
-        self.assertEqual(set(selected['targets'].split(';')), {'VxMath', 'CK2', 'CK2_3D', 'SdlInputManager', 'Cameras'})
+        self.assertNotIn('CKWebGPURasterizer', legacy)
+        selected = self.configure('SdlInputManager;Cameras;CKWebGPURasterizer')
+        self.assertEqual(set(selected['targets'].split(';')),
+                         {'VxMath', 'CK2', 'CK2_3D', 'CKWebGPURasterizer', 'SdlInputManager', 'Cameras'})
         self.assertEqual(set(self.configure('AUTO')['targets'].split(';')), legacy)
 
     def test_test_dependencies_only_follow_selected_modules(self):
