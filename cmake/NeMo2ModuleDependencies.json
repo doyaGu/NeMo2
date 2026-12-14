@@ -1,4 +1,5 @@
 {
+  "CKWebGPURasterizer": ["CK2_3D"],
   "CKGLRasterizer": ["CK2_3D"],
   "CKSdlGpuRasterizer": ["CK2_3D"],
   "3DTrans": ["CK2_3D"],
