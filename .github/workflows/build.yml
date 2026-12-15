@@ -104,7 +104,8 @@ jobs:
     name: sdl-${{ matrix.platform.name }}-${{ matrix.linkage.name }}
     needs: changes
     if: ${{ !cancelled() && needs.changes.result == 'success' && (github.event_name != 'schedule' || needs.changes.outputs.build == 'true') }}
-    runs-on: ${{ matrix.platform.os }}
+    # Compile macOS x64 on Intel; keep Metal jobs on Apple Silicon.
+    runs-on: ${{ matrix.platform.name == 'macos-x64' && !inputs.capture-scenes && 'macos-26-intel' || matrix.platform.os }}
     timeout-minutes: 180
 
     strategy:
@@ -144,7 +145,7 @@ jobs:
         version: 3.4.22
         cmake-generator: ${{ matrix.platform.sdl_cmake_generator }}
         cmake-arguments: ${{ matrix.platform.sdl_cmake_arguments }}
-        discriminator: ${{ matrix.platform.sdl_discriminator }}
+        discriminator: ${{ matrix.platform.sdl_discriminator }}${{ matrix.platform.name == 'macos-x64' && runner.arch == 'X64' && '-Intel' || '' }}
         build-type: Release
         install-linux-dependencies: true
 
@@ -152,7 +153,7 @@ jobs:
       if: ${{ (github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name)) }}
       id: cache-key
       run: |
-        $imageVersion = $env:ImageVersion
+        $imageVersion = $env:ImageVersion + '${{ matrix.platform.name == 'macos-x64' && runner.arch == 'X64' && '-intel' || '' }}'
         "prefix=nemo-build-v2-${{ matrix.platform.name }}-${{ matrix.linkage.name }}-${imageVersion}-sdl3.4.22-${{ hashFiles('CMakePresets.json', 'cmake/NeMo2Compiler.cmake', 'cmake/NeMo2LinkCache.cmake', 'cmake/NeMo2Modules.cmake', 'cmake/NeMo2ModuleDependencies.json') }}-" >> $env:GITHUB_OUTPUT
         "legacy-test=nemo-test-v1-${{ matrix.platform.name }}-${{ matrix.linkage.name }}-${imageVersion}-" >> $env:GITHUB_OUTPUT
         "legacy-build=nemo-build-v1-${{ matrix.platform.name }}-${{ matrix.linkage.name }}-${imageVersion}-" >> $env:GITHUB_OUTPUT
