@@ -88,8 +88,8 @@ named by its major version (`libCK2.so.0`, `libCK2.0.dylib`, `CK2.dll`). Their
 unversioned development name links belong to the SDK only.
 
 `Licenses/` holds the license text of NeMo2 and of each third-party component
-compiled into the configured runtime (SDL3, stb, SIMDe, miniz, libx87 and its
-Bochs SoftFloat sources, Qhull), with an index in
+compiled into the configured runtime (SDL3, stb, SIMDe, miniz, libx87 and
+Qhull), with an index in
 `Licenses/THIRD_PARTY_NOTICES.txt`. `Bin/NeMo2-manifest.json` records the engine
 version, the revision of each component repository when CMake last configured,
 the platform, architecture, linkage and the selected modules.
