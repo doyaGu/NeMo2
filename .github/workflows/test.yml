@@ -342,6 +342,9 @@ jobs:
       run: |
         $arguments = @('-B', '.github/scripts/ctest_selection.py', '--build-dir', 'build/${{ matrix.platform.preset }}-${{ matrix.linkage.name }}', '--selection', '${{ needs.changes.outputs.selection }}')
         if ($IsLinux -and '${{ contains(fromJSON(needs.changes.outputs.modules), 'renderengine') }}' -eq 'true') {
+          # Use the same llvmpipe SIMD width as ARM64. The 256-bit path
+          # crashes while compiling the OpenGL cube sampler on Mesa 26.2.
+          $env:LP_NATIVE_VECTOR_WIDTH = '128'
           xvfb-run -a python3 @arguments
         } else {
           python3 @arguments
@@ -464,6 +467,7 @@ jobs:
       env:
         SDL_VIDEODRIVER: x11
         LP_NUM_THREADS: 2
+        LP_NATIVE_VECTOR_WIDTH: 128
         CKRE_SDL_GPU_DRIVER: vulkan
       run: xvfb-run -a ctest --preset linux-x64-tests-release --no-tests=error --output-junit "${{ github.workspace }}/build/linux-x64-tests/ctest-results.xml"
 
