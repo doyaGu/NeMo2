@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.25)
+project(NeMoPluginTest LANGUAGES CXX)
+find_package(nemo2 CONFIG REQUIRED)
+add_library(plugin_test SHARED PluginTest.cpp)
+target_compile_features(plugin_test PRIVATE cxx_std_17)
+target_include_directories(plugin_test PRIVATE ../../native)
+target_link_libraries(plugin_test PRIVATE nemo2::CK2)

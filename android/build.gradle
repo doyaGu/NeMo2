@@ -1,0 +1,30 @@
+plugins {
+    id 'com.android.application' version '9.0.0' apply false
+}
+
+// build.py produces the same AAR and native modules for Studio and the offline CLI.
+def artifacts = file(providers.gradleProperty('nemoOut').getOrElse('../../../build/arm64'))
+subprojects {
+    apply plugin: 'com.android.application'
+    def appId = [sample:'org.nemo2.sample', player:'org.nemo2.player'][name]
+    if (!appId) appId = providers.gradleProperty('consumerPackage').get()
+    layout.buildDirectory.set(new File(artifacts, "gradle/${name}"))
+    android {
+        namespace = appId
+        compileSdk = 36
+        ndkVersion = '28.0.12674087'
+        defaultConfig {
+            applicationId = appId
+            minSdk = 29
+            targetSdk = 36
+            versionCode = 1
+            versionName = '0.1'
+            ndk { abiFilters 'arm64-v8a' }
+        }
+        sourceSets.main.jniLibs.srcDirs = [new File(artifacts, "studio/${appId}")]
+        packaging { jniLibs.useLegacyPackaging = false }
+    }
+    dependencies {
+        implementation files(new File(artifacts, 'nemo2.aar'))
+    }
+}

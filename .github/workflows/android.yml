@@ -1,0 +1,44 @@
+name: Android NeMo2
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/android.yml'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'Source/**'
+      - 'android/**'
+  push:
+    paths:
+      - '.github/workflows/android.yml'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'Source/**'
+      - 'android/**'
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: ARM64 API 29 build and host tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Checkout submodules
+        shell: pwsh
+        run: ./cmake/UpdateSubmodules.ps1
+      - name: Test project storage and checkpoint files
+        run: python3 android/tests/check.py --out "$RUNNER_TEMP/tests"
+      - name: Prepare Android tools
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.0.12674087"
+          cmake --version
+          ninja --version
+      - name: Validate AAR, native dependencies and debug APKs
+        run: |
+          python3 android/build.py --out "$RUNNER_TEMP/arm64" --sdk "$ANDROID_HOME" \
+            --app android/sample --app android/player --app android/tests/plugins
+          echo "Device and game data checks are not run on this host." >> "$GITHUB_STEP_SUMMARY"

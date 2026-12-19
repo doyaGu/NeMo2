@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="NeMo2 Plugin Test" android:allowBackup="false">
+        <activity android:name="org.nemo2.plugintest.PluginTest" android:exported="true" />
+    </application>
+</manifest>

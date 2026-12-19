@@ -1,0 +1,154 @@
+"""Exercise an installed debug sample on one explicitly selected test device."""
+import argparse
+import math
+import re
+import struct
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+import zlib
+
+PACKAGE = 'org.nemo2.sample'
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--serial', required=True)
+    parser.add_argument('--adb', default='adb')
+    parser.add_argument('--text-emulator', action='store_true',
+                        help='Commit a Unicode camera name and inspect both CK contexts')
+    parser.add_argument('--rotate-emulator', action='store_true',
+                        help='Also recreate the Activity using a temporary emulator rotation lock')
+    args = parser.parse_args()
+
+    def adb(*options, check=True):
+        return subprocess.run([args.adb, '-s', args.serial, *options], check=check, timeout=45,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
+
+    def launch(restore):
+        result = adb('shell', 'am', 'start', '-S', '-W', '-n', PACKAGE + '/.SampleActivity')
+        if b'Status: ok' not in result:
+            raise RuntimeError(result.decode(errors='replace'))
+        pid = adb('shell', 'pidof', '-s', PACKAGE).decode().strip()
+        if not pid.isdigit():
+            raise RuntimeError('Sample did not start')
+        deadline = time.monotonic() + 45
+        while time.monotonic() < deadline:
+            log = adb('logcat', '-d', '--pid=' + pid, '-s', 'NeMo2:D', 'AndroidRuntime:E')
+            first = set(re.findall(rb'session=(-?\d+) surface=\d+ frame=1\b', log))
+            restored = set(re.findall(rb'Restored scene (-?\d+)', log))
+            if len(first) == 2 and (not restore or first == restored):
+                return pid
+            if b'FATAL EXCEPTION' in log:
+                break
+            time.sleep(.5)
+        raise RuntimeError('Two active scenes expected\n' + log.decode(errors='replace')[-1200:])
+
+    def slots():
+        return [adb('exec-out', 'run-as', PACKAGE, 'cat', 'files/checkpoints/nemo_example/orbit-' + i,
+                    check=False) for i in ('0', '1')]
+
+    def valid(data):
+        if len(data) != 20:
+            return False
+        magic, length, checksum = struct.unpack('>III', data[:12])
+        schema, angle = struct.unpack('<If', data[12:])
+        return (magic == 0x4e4d3201 and length == 8 and schema == 1 and math.isfinite(angle)
+                and checksum == zlib.crc32(data[12:]))
+
+    def rotate(pid):
+        if not args.serial.startswith('emulator-'):
+            raise RuntimeError('Rotation test requires an emulator')
+        def rotation(*args):
+            return adb('shell', 'cmd', 'window', 'user-rotation', *args).decode().strip()
+
+        original = rotation()
+        if not re.fullmatch(r'free|lock [0-3]', original):
+            raise RuntimeError('Cannot read initial rotation policy')
+        try:
+            rotation('lock', '0')
+            time.sleep(2)
+            before = adb('logcat', '-d', '--pid=' + pid, '-s', 'NeMo2:D')
+            rotation('lock', '1')
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline:
+                log = adb('logcat', '-d', '--pid=' + pid, '-s', 'NeMo2:D')
+                retained = b'Retained session at frame '
+                if log.count(retained) >= before.count(retained) + 2:
+                    ids = re.findall(rb'Bound session (\d+) to window (\d+)', log)
+                    windows = {session: {w for s, w in ids if s == session} for session, _ in ids}
+                    if len(windows) == 2 and all(len(v) >= 2 for v in windows.values()):
+                        print('Activity recreated, both engine sessions retained and rebound')
+                        return
+                time.sleep(.5)
+            raise RuntimeError('No matching engine sessions after rotation')
+        finally:
+            rotation(*original.split())
+            time.sleep(2)
+
+    def text_input():
+        if not args.serial.startswith('emulator-'):
+            raise RuntimeError('Text test requires an emulator')
+
+        def tree():
+            path = '/data/local/tmp/nemo-sample.xml'
+            adb('shell', 'uiautomator', 'dump', path)
+            return ET.fromstring(adb('exec-out', 'cat', path))
+
+        def press(node, hold=False):
+            if node is None or node.get('package') != PACKAGE:
+                raise RuntimeError('Expected a sample control')
+            x1, y1, x2, y2 = map(int, re.findall(r'\d+', node.get('bounds')))
+            point = [str((x1 + x2) // 2), str((y1 + y2) // 2)]
+            adb('shell', 'input', *(['swipe', *point, *point, '750'] if hold else ['tap', *point]))
+            time.sleep(.65)
+
+        def title(label):
+            return next((n for n in tree().iter('node') if n.get('text', '').strip().startswith(label + ' ')), None)
+
+        press(title('A'))
+        # First launch of the system keyboard can move the dialog after
+        # UIAutomator has already observed the initial button coordinates.
+        time.sleep(2)
+        if b'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'):
+            adb('shell', 'input', 'keyevent', 'BACK')
+            time.sleep(.7)
+        editor = tree()
+        expected = '轨道 A 🪐'
+        if not any(n.get('text') == expected for n in editor.iter('node')):
+            raise RuntimeError('Missing sample editor text')
+        press(editor.find(".//node[@resource-id='android:id/button1']"))
+        for label in ('A', 'B'):
+            press(title(label), True)
+            dialog = tree()
+            report = dialog.find(".//node[@resource-id='android:id/message']")
+            if report is None or 'Camera (1)' not in report.get('text') or (
+                    (expected in report.get('text')) != (label == 'A')):
+                raise RuntimeError('Unexpected CK camera name in view ' + label)
+            press(dialog.find(".//node[@resource-id='android:id/button1']"))
+        print('Unicode text reached only the selected CK camera')
+
+    first = launch(False)
+    if args.text_emulator:
+        text_input()
+    if args.rotate_emulator:
+        rotate(first)
+    previous = slots()
+    time.sleep(1)
+    adb('shell', 'input', 'keyevent', 'HOME')
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        current = slots()
+        if all(valid(new) and old != new for old, new in zip(previous, current)):
+            break
+        time.sleep(.5)
+    else:
+        raise RuntimeError('Both sample checkpoints must be updated on backgrounding')
+    second = launch(True)
+    if first == second:
+        raise RuntimeError('Process not replaced')
+    print('Two views rendered, wrote separate checkpoints and restored in a fresh process', first, second)
+
+
+if __name__ == '__main__':
+    main()

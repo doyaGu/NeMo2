@@ -1,0 +1,67 @@
+package org.nemo2.android;
+
+import java.io.*;
+import java.nio.file.Files;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+public final class ProjectStoreTest {
+    private static final byte[] PAYLOAD = {1, 2, 3, 4};
+    private static byte[] archive(String... paths) throws IOException {
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(buffer)) {
+            for (String name : paths) {
+                zip.putNextEntry(new ZipEntry(name));
+                zip.write(PAYLOAD);
+                zip.closeEntry();
+            }
+        }
+        return buffer.toByteArray();
+    }
+
+    private static void reject(ProjectStore store, ProjectStore.Source source, File expected) throws IOException {
+        try {
+            store.install(source, root -> ProjectStore.child(root, "entry.cmo"));
+            throw new AssertionError("Invalid import accepted");
+        } catch (IOException failure) {
+            if (!expected.equals(store.current())) throw new AssertionError("Active version replaced");
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        File root = new File(args[0]).getCanonicalFile();
+        ProjectStore store = new ProjectStore(root, 12);
+        File first = store.install(w -> {
+            w.directory("模型");
+            w.file("模型/scene.nmo", new ByteArrayInputStream(PAYLOAD));
+        }, content -> ProjectStore.child(ProjectStore.child(content, "模型"), "SCENE.NMO"));
+        for (String invalid : new String[]{"../escape", "/absolute", "a/../../x", "D:/outside", "entry.CMO",
+                                          "a//b", "a/./b", "..\\outside"}) {
+            reject(store, ProjectStore.zip(new ByteArrayInputStream(archive("entry.cmo", invalid))), first);
+        }
+        reject(store, ProjectStore.zip(new ByteArrayInputStream(new byte[]{0, 1})), first);
+        reject(store, ProjectStore.zip(new ByteArrayInputStream(archive("entry.cmo", "a", "b", "c"))), first);
+        reject(store, w -> { w.file("entry.cmo", new ByteArrayInputStream(PAYLOAD)); throw new IOException("disk full"); }, first);
+        reject(store, w -> { throw new InterruptedIOException(); }, first);
+        File next = store.install(ProjectStore.zip(new ByteArrayInputStream(archive("entry.cmo", "data/中文.nmo"))),
+                content -> ProjectStore.child(content, "entry.cmo"));
+        if (!next.equals(store.current()) || first.exists()) throw new AssertionError("Uncommitted version");
+        System.out.println("ProjectStore: directory, ZIP, case, Unicode, limits and rollback passed");
+        File state = new File(root, "saves/orbit");
+        CheckpointFile checkpoint = new CheckpointFile(state);
+        if (checkpoint.read() != null) throw new AssertionError("Unexpected initial snapshot");
+        byte[] payload = {1, 0, 0, 0, 2, 3, 4, 5};
+        checkpoint.write(payload);
+        Files.write(new File(state.getParentFile(), "orbit.tmp").toPath(), PAYLOAD);
+        if (!java.util.Arrays.equals(new CheckpointFile(state).read(), payload))
+            throw new AssertionError("Interrupted write lost valid snapshot");
+        byte[] corrupt = Files.readAllBytes(state.toPath());
+        corrupt[corrupt.length - 1] ^= 1;
+        Files.write(state.toPath(), corrupt);
+        try {
+            checkpoint.read();
+            throw new AssertionError("Invalid CRC accepted");
+        } catch (IOException expected) {}
+        System.out.println("CheckpointFile: restart, interrupted write and checksum passed");
+    }
+}
