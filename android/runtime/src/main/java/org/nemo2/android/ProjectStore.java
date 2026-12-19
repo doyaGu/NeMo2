@@ -1,0 +1,144 @@
+package org.nemo2.android;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+/** Private, versioned imports. A project becomes visible by replacing one small pointer. */
+public final class ProjectStore {
+    private final File storage;
+    private final long limit;
+
+    public ProjectStore(File storage) {
+        this(storage, 2L << 30);
+    }
+
+    ProjectStore(File storage, long limit) {
+        this.storage = storage;
+        this.limit = limit;
+    }
+
+    public interface Source { void copy(Writer writer) throws IOException; }
+    public interface Validator { void validate(File root) throws IOException; }
+
+    public static final class Writer {
+        private final File root;
+        private final HashSet<String> names = new HashSet<>();
+        private final byte[] buffer = new byte[65536];
+        private long remaining;
+
+        private Writer(File root, long limit) {
+            this.root = root;
+            remaining = limit;
+        }
+
+        private File destination(String name) throws IOException {
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+            if (name.length() > 1024 || name.indexOf(':') >= 0 || name.indexOf('\\') >= 0 ||
+                    name.indexOf('\0') >= 0 || names.size() >= 32768 ||
+                    !names.add(name.toLowerCase(Locale.ROOT))) throw new IOException("路径冲突或超出限制  " + name);
+            String[] parts = name.split("/", -1);
+            if (parts.length > 32) throw new IOException("目录层次过深");
+            for (String part : parts)
+                if (part.isEmpty() || part.equals(".") || part.equals("..")) throw new IOException("无效路径  " + name);
+            File output = new File(root, name);
+            if (!output.getCanonicalPath().startsWith(root.getPath() + File.separator))
+                throw new IOException("路径超出项目目录");
+            return output;
+        }
+
+        public void directory(String name) throws IOException {
+            Files.createDirectories(destination(name).toPath());
+        }
+
+        public void file(String name, InputStream source) throws IOException {
+            File target = destination(name);
+            Files.createDirectories(target.getParentFile().toPath());
+            if (!target.createNewFile()) throw new IOException("重复文件  " + name);
+            try (FileOutputStream out = new FileOutputStream(target)) {
+                for (int n; (n = source.read(buffer)) != -1;) {
+                    if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+                    if ((remaining -= n) < 0) throw new IOException("项目超出容量限制");
+                    out.write(buffer, 0, n);
+                }
+            }
+        }
+    }
+
+    public static Source zip(InputStream stream) {
+        return writer -> {
+            try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(stream))) {
+                for (ZipEntry entry; (entry = zip.getNextEntry()) != null;) {
+                    String name = entry.getName().replace('\\', '/');
+                    if (entry.isDirectory()) {
+                        writer.directory(name.substring(0, name.length() - 1));
+                        if (zip.read() != -1) throw new IOException("目录项包含文件内容");
+                    } else writer.file(name, zip);
+                    zip.closeEntry();
+                }
+            }
+        };
+    }
+
+    public File current() throws IOException {
+        File marker = new File(storage, "current");
+        if (!marker.isFile()) return null;
+        String id = new String(Files.readAllBytes(marker.toPath()), StandardCharsets.UTF_8);
+        if (!id.matches("project-[0-9]+")) throw new IOException("无效项目版本");
+        File active = new File(storage, id);
+        if (!active.isDirectory()) throw new IOException("项目文件丢失");
+        return active;
+    }
+
+    private static void discard(File file) {
+        File[] files = file.listFiles();
+        if (files != null) for (File child : files) discard(child);
+        if (!file.delete() && file.exists()) file.deleteOnExit();
+    }
+
+    public synchronized File install(Source source, Validator validator) throws IOException {
+        Files.createDirectories(storage.toPath());
+        File previous = current();
+        File incoming = Files.createTempDirectory(storage.toPath(), "project-").toFile().getCanonicalFile();
+        boolean committed = false;
+        try {
+            source.copy(new Writer(incoming, limit));
+            validator.validate(incoming);
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+            File pending = new File(storage, "current.pending");
+            try (FileOutputStream file = new FileOutputStream(pending)) {
+                file.write(incoming.getName().getBytes(StandardCharsets.UTF_8));
+                file.getFD().sync();
+            }
+            Files.move(pending.toPath(), new File(storage, "current").toPath(),
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            committed = true;
+            if (previous != null) discard(previous);
+            return incoming;
+        } finally {
+            if (!committed) discard(incoming);
+        }
+    }
+
+    public static File child(File directory, String name) throws IOException {
+        File[] files = directory.listFiles();
+        if (files != null) for (File f : files) if (name.equalsIgnoreCase(f.getName())) return f;
+        throw new IOException("缺少  " + name);
+    }
+
+    public static void collect(File root, ArrayList<File> entries, String... extensions) throws IOException {
+        File[] files = root.listFiles();
+        if (files == null) throw new IOException("无法读取  " + root.getName());
+        for (File f : files) {
+            if (f.isDirectory()) collect(f, entries, extensions);
+            else for (String suffix : extensions)
+                if (f.getName().toLowerCase(Locale.ROOT).endsWith(suffix)) entries.add(f);
+        }
+    }
+}

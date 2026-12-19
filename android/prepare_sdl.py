@@ -1,0 +1,105 @@
+"""Prepare a private, pinned SDL tree. Never patch the caller's SDL checkout."""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import tarfile
+import tempfile
+import urllib.request
+
+VERSION = "3.4.22"
+DIGEST = "60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427"
+URL = f"https://github.com/libsdl-org/SDL/releases/download/release-{VERSION}/SDL3-{VERSION}.tar.gz"
+
+
+def replace_once(source, before, after):
+    if source.count(before) != 1:
+        raise RuntimeError(f"SDL {VERSION} patch mismatch at {before!r}")
+    return source.replace(before, after)
+
+
+def patch_window(source):
+    # Android_Window remains the exclusive SDLActivity-owned window.
+    # An embedded view owns its Surface and forwards events directly to the host.
+    source = replace_once(source, "    bool result = true;", """    bool result = true;
+
+    // NeMo2 Android: wrap the caller's Vulkan Surface, independently of SDLActivity.
+    ANativeWindow *native = SDL_GetPointerProperty(create_props, "NeMo2.ANativeWindow", NULL);
+    if (native) {
+        if (!(window->flags & SDL_WINDOW_VULKAN) || (window->flags & SDL_WINDOW_OPENGL)) {
+            return SDL_SetError("Embedded Android windows require Vulkan");
+        }
+        data = SDL_calloc(1, sizeof(*data));
+        if (!data) {
+            return false;
+        }
+        ANativeWindow_acquire(native);
+        data->native_window = native;
+        window->internal = data;
+        SDL_SetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, native);
+        return true;
+    }""")
+    return replace_once(source, """    if (window == Android_Window) {
+        Android_Window = NULL;""", """    // NeMo2 Android: embedded windows do not own the Activity.
+    if (window != Android_Window && window->internal) {
+        ANativeWindow_release(window->internal->native_window);
+        SDL_free(window->internal);
+        window->internal = NULL;
+    }
+    if (window == Android_Window) {
+        Android_Window = NULL;""")
+
+
+def patch_acquire(source):
+    # SDL_AcquireGPUSwapchainTexture checks the in-flight fence without
+    # waiting, but upstream still passes infinite timeout to the WSI.
+    source = replace_once(source, """            SDL_MAX_UINT64,
+            windowData->imageAvailableSemaphore""", """            // NeMo2 Android: a busy view must yield to other surfaces.
+            block ? SDL_MAX_UINT64 : 0,
+            windowData->imageAvailableSemaphore""")
+    success = "        if (acquireResult == VK_SUCCESS || acquireResult == VK_SUBOPTIMAL_KHR) {"
+    return replace_once(source, success, """        if (acquireResult == VK_NOT_READY || acquireResult == VK_TIMEOUT) {
+            return true;  // caller receives no texture, as for an unsignaled fence
+        }
+""" + success)
+
+
+def prepare(output, archive):
+    output.mkdir(parents=True, exist_ok=True)
+    target = output / f"SDL3-{VERSION}"
+    stamp = target / ".nemo-patch"
+    revision = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    if stamp.is_file() and stamp.read_text() == revision:
+        return target
+    if target.exists():
+        raise RuntimeError(f"Use a fresh SDL output directory, already populated: {target}")
+    if archive is None:
+        archive = output / f"SDL3-{VERSION}.tar.gz"
+        if not archive.exists():
+            temp = archive.with_suffix(".part")
+            urllib.request.urlretrieve(URL, temp)
+            if hashlib.sha256(temp.read_bytes()).hexdigest() != DIGEST:
+                raise RuntimeError("Unexpected SDL source archive")
+            os.replace(temp, archive)
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != DIGEST:
+        raise RuntimeError("Wrong SDL source archive checksum")
+    with tempfile.TemporaryDirectory(dir=output) as staging:
+        with tarfile.open(archive) as package:
+            # Only extract the exact digest above, including on older Python.
+            package.extractall(staging, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
+        root = Path(staging) / target.name
+        for name, patch in (("video/android/SDL_androidwindow.c", patch_window),
+                            ("gpu/vulkan/SDL_gpu_vulkan.c", patch_acquire)):
+            file = root / "src" / name
+            file.write_bytes(patch(file.read_text(encoding="utf-8")).encode("utf-8"))
+        (root / stamp.name).write_text(revision)
+        root.rename(target)
+    return target
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--archive", type=Path)
+    options = parser.parse_args()
+    print(prepare(options.output, options.archive))

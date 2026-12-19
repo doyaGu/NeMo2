@@ -1,0 +1,284 @@
+package org.nemo2.android;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+/** Optional single-project shell. Applications define validation, entry selection and controls. */
+public abstract class ProjectActivity extends Activity {
+    private static final int ZIP = 41, TREE = 42;
+    private final ExecutorService imports = Executors.newSingleThreadExecutor();
+    private Future<?> pending;
+    private ProjectStore store;
+    private boolean foreground;
+    private long request;
+    private File activeRoot, activeEntry;
+    private static final String PROJECT = "nemo.project", ENTRY = "nemo.entry", PAUSED = "nemo.paused";
+
+    private static final class RunningProject {
+        final File root, entry;
+        final NemoView.Retained session;
+        RunningProject(File root, File entry, NemoView.Retained session) {
+            this.root = root;
+            this.entry = entry;
+            this.session = session;
+        }
+    }
+    protected NemoView view;
+    protected FrameLayout stage;
+
+    protected abstract String title();
+    protected String projectLibrary() { return ""; }
+    protected File contentRoot(File root, File entry) { return root; }
+    protected abstract ArrayList<File> entries(File root) throws IOException;
+    protected void controls(File file) {}
+    protected void releaseControls() {}
+    protected String description() { return "导入自有项目的 ZIP 或资源目录。文件会复制到应用私有空间。"; }
+    protected File saves(File root, File file) {
+        String relative = root.toURI().relativize(file.toURI()).getPath();
+        return new File(getFilesDir(), "saves/" + relative);
+    }
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        store = new ProjectStore(new File(getFilesDir(), "projects"));
+        Object previous = getLastNonConfigurationInstance();
+        if (previous instanceof RunningProject) {
+            RunningProject project = (RunningProject)previous;
+            launch(project.root, project.entry, project.session, false);
+            return;
+        }
+        if (state != null && state.containsKey(ENTRY)) {
+            recover(state.getString(PROJECT), state.getString(ENTRY), state.getBoolean(PAUSED));
+            return;
+        }
+        home(null);
+    }
+
+    @Override public Object onRetainNonConfigurationInstance() {
+        if (view == null) return null;
+        releaseControls();
+        RunningProject project = new RunningProject(activeRoot, activeEntry, view.retain());
+        view = null;
+        return project;
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (view == null || activeEntry == null) return;
+        state.putString(PROJECT, activeRoot.getName());
+        state.putString(ENTRY, activeRoot.toURI().relativize(activeEntry.toURI()).getPath());
+        state.putBoolean(PAUSED, view.isPaused());
+    }
+
+    // A restored task without a retained object has lost its process. Never
+    // open a path directly from saved state or guess a replacement project.
+    private void recover(String version, String entry, boolean paused) {
+        long token = ++request;
+        setContentView(label("正在重新打开项目…", 18, Color.WHITE));
+        pending = imports.submit(() -> {
+            try {
+                File root = store.current();
+                if (root == null || !root.getName().equals(version)) throw new IOException("导入的项目已更换");
+                for (File file : entries(root)) {
+                    if (!root.toURI().relativize(file.toURI()).getPath().equals(entry)) continue;
+                    runOnUiThread(() -> {
+                        if (token != request) return;
+                        launch(root, file, null, paused);
+                        if (view != null) android.widget.Toast.makeText(this,
+                                "系统已回收原进程，已重新打开项目", android.widget.Toast.LENGTH_LONG).show();
+                    });
+                    return;
+                }
+                throw new IOException("原项目入口已不存在");
+            } catch (IOException | RuntimeException failure) {
+                runOnUiThread(() -> { if (token == request) home(failure.getMessage()); });
+            }
+        });
+    }
+
+    protected int dp(int size) { return Math.round(size * getResources().getDisplayMetrics().density); }
+
+    protected Button button(String name, Runnable click) {
+        Button button = new Button(this);
+        button.setText(name);
+        button.setAllCaps(false);
+        button.setOnClickListener(v -> click.run());
+        return button;
+    }
+
+    private TextView label(String name, int size, int color) {
+        TextView label = new TextView(this);
+        label.setText(name);
+        label.setTextSize(size);
+        label.setTextColor(color);
+        label.setGravity(Gravity.CENTER);
+        label.setPadding(dp(12), dp(6), dp(12), dp(6));
+        return label;
+    }
+
+    private void closeScene() {
+        if (view != null) {
+            releaseControls();
+            view.close();
+            view = null;
+        }
+        stage = null;
+        activeRoot = activeEntry = null;
+    }
+
+    protected void home(String message) {
+        ++request;
+        closeScene();
+        LinearLayout panel = new LinearLayout(this);
+        panel.setGravity(Gravity.CENTER);
+        panel.setBackgroundColor(0xff0d1725);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.addView(label(title(), 30, Color.WHITE));
+        panel.addView(label(description(), 15, 0xffb1ccda));
+        try {
+            File active = store.current();
+            if (active != null) panel.addView(button("打开已导入的项目", () -> select(active)), dp(270), dp(54));
+        } catch (IOException error) { message = error.getMessage(); }
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setGravity(Gravity.CENTER);
+        buttons.addView(button("选择 ZIP", () -> browse(ZIP)), dp(135), dp(54));
+        buttons.addView(button("选择目录", () -> browse(TREE)), dp(135), dp(54));
+        panel.addView(buttons);
+        if (message != null) panel.addView(label(message, 14, 0xffffbd81));
+        setContentView(panel);
+    }
+
+    private void browse(int type) {
+        Intent intent = new Intent(type == ZIP ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT_TREE);
+        if (type == ZIP) intent.addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        startActivityForResult(intent, type);
+    }
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (result != RESULT_OK || data == null || data.getData() == null || (code != ZIP && code != TREE)) return;
+        Uri uri = data.getData();
+        long token = ++request;
+        TextView status = label("正在复制并校验项目…\n按返回键取消", 18, Color.WHITE);
+        status.setBackgroundColor(0xff0d1725);
+        setContentView(status);
+        pending = imports.submit(() -> {
+            try {
+                File project = store.install(new DocumentSource(getContentResolver(), uri)::copy, root -> {
+                    if (entries(root).isEmpty()) throw new IOException("没有可用的项目入口");
+                });
+                runOnUiThread(() -> { if (token == request) select(project); });
+            } catch (IOException | RuntimeException failure) {
+                runOnUiThread(() -> { if (token == request) home("导入失败  " + failure.getMessage()); });
+            }
+        });
+    }
+
+    private void select(File root) {
+        long token = ++request;
+        pending = imports.submit(() -> {
+            try {
+                ArrayList<File> files = entries(root);
+                if (files.isEmpty()) throw new IOException("未找到入口");
+                files.sort((a, b) -> a.getPath().compareToIgnoreCase(b.getPath()));
+                String[] names = new String[files.size()];
+                for (int i = 0; i < files.size(); ++i) names[i] = files.get(i).getPath().substring(root.getPath().length() + 1);
+                runOnUiThread(() -> {
+                    if (token != request) return;
+                    if (files.size() == 1) launch(root, files.get(0));
+                    else new AlertDialog.Builder(this).setTitle("选择项目入口").setItems(names,
+                            (dialog, index) -> launch(root, files.get(index))).setOnCancelListener(d -> home(null)).show();
+                });
+            } catch (IOException error) {
+                runOnUiThread(() -> { if (token == request) home(error.getMessage()); });
+            }
+        });
+    }
+
+    private void launch(File root, File file) {
+        launch(root, file, null, false);
+    }
+
+    protected final void restartProject() {
+        if (view == null) return;
+        File root = activeRoot, entry = activeEntry;
+        closeScene();
+        launch(root, entry);
+    }
+
+    private void launch(File root, File file, NemoView.Retained session, boolean paused) {
+        try {
+            stage = new FrameLayout(this);
+            if (session != null) {
+                view = session.attach(this, this::home);
+            } else {
+                File[] folders = file.getParentFile().listFiles(File::isDirectory);
+                if (folders == null) throw new IOException("无法读取资源目录");
+                Arrays.sort(folders);
+                view = NemoView.composition(this, file, contentRoot(root, file), saves(root, file), folders, projectLibrary(), this::home);
+                if (paused) view.setPaused(true);
+            }
+            activeRoot = root;
+            activeEntry = file;
+            stage.addView(view);
+            controls(file);
+            setContentView(stage);
+            view.requestFocus();
+            view.setForeground(foreground);
+        } catch (IOException error) { home(error.getMessage()); }
+        finally { if (session != null) session.close(); }
+    }
+
+    @Override public void onBackPressed() {
+        if (view != null) home(null);
+        else if (pending != null && !pending.isDone()) {
+            pending.cancel(true);
+            home("已取消");
+        } else super.onBackPressed();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        foreground = true;
+        if (view != null) view.setForeground(true);
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus && view != null) releaseControls();
+    }
+
+    @Override protected void onPause() {
+        foreground = false;
+        if (view != null) {
+            releaseControls();
+            view.setForeground(false);
+        }
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        ++request;
+        imports.shutdownNow();
+        closeScene();
+        super.onDestroy();
+    }
+}

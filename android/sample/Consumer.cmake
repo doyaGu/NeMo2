@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.25)
+project(NemoSample LANGUAGES CXX)
+find_package(nemo2 CONFIG REQUIRED)
+add_library(nemo_example SHARED Example.cpp SceneUtil.cpp)
+target_compile_features(nemo_example PRIVATE cxx_std_17)
+target_link_libraries(nemo_example PRIVATE nemo2::nemo_android)
