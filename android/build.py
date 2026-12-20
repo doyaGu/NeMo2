@@ -59,6 +59,7 @@ def native(options, sdl, ndk):
     configure(ROOT.parent, out / 'engine', ndk, '-DSDL3_DIR=' + (prefix / 'lib/cmake/SDL3').as_posix(),
               '-DVXMATH_FONT_DIR=' + (options.fonts.as_posix() if options.fonts else ''),
               '-DBUILD_TESTING=OFF', '-DNEMO_MODULES=' + MODULES, '-DNEMO_ANDROID_HOST=ON',
+              '-DNEMO_X87=' + (options.x87 or 'AUTO'),
               '-DCK2_ENABLE_RUNTIME_SNAPSHOT=' + ('ON' if options.runtime_snapshot else 'OFF'))
     run('cmake', '--build', out / 'engine', '--parallel', options.jobs)
 
@@ -118,7 +119,7 @@ def make_sdk(out, runtime, libs, fonts, manifest):
     # The final APK supplies libc++_shared from the matching NDK.
     sdk = out / 'nemo2.aar'
     with ZipFile(sdk, 'w', ZIP_DEFLATED) as aar:
-        aar.write(ROOT / 'nemo2-config.cmake', 'nemo2-config.cmake')
+        aar.write(out / 'engine/android/nemo2-config.cmake', 'nemo2-config.cmake')
         aar.write(runtime, 'classes.jar')
         aar.writestr('AndroidManifest.xml', '<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
                      'package="org.nemo2.android"><uses-sdk android:minSdkVersion="29"/>'
@@ -243,13 +244,19 @@ def main():
     parser.add_argument('--app', action='append', type=Path)
     parser.add_argument('--jobs', type=int, default=min(os.cpu_count() or 4, 12))
     parser.add_argument('--package-only', action='store_true')
+    parser.add_argument('--x87', type=str.upper, choices=('AUTO', 'OFF', 'SOFT'),
+                        help='Select the engine arithmetic mode (default AUTO)')
     parser.add_argument('--runtime-snapshot', action='store_true', help='Build experimental CK2 and IVP snapshots')
     opts = parser.parse_args()
     if opts.package_only and opts.runtime_snapshot:
         parser.error('--runtime-snapshot requires a native build')
+    if opts.package_only and opts.x87:
+        parser.error('--x87 requires a native build')
     out = opts.out = opts.out.resolve()
     if out.is_relative_to(ROOT.parent):
         parser.error('Select a build tree outside NeMo2')
+    if opts.package_only and not (out / 'engine/android/nemo2-config.cmake').is_file():
+        parser.error('Run a native build once to generate the SDK configuration')
     if opts.fonts:
         opts.fonts = opts.fonts.resolve()
     ndk = opts.sdk / 'ndk' / NDK

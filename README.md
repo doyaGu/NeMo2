@@ -63,6 +63,10 @@ x87 emulation in VxMath and IVP, including IVP transcendental functions.
 model. The default `AUTO` uses the individual module settings. Switching
 back to `AUTO` restores those settings without clearing the build directory.
 
+For Android, pass `--x87 AUTO`, `--x87 OFF` or `--x87 SOFT` to
+`android/build.py` when building native libraries. The AAR's CMake package
+exports the VxMath setting used by that build.
+
 Add NeMo2 to a CMake project and link the module targets your application uses:
 
 ```cmake

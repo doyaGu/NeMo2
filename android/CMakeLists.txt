@@ -48,6 +48,8 @@ foreach (module IN LISTS NEMO_RUNTIME_TARGETS)
 endforeach ()
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/Modules.inc" CONTENT "${plugins}")
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libraries.txt" CONTENT "${libraries}")
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/nemo2-config.cmake"
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/nemo2-config.cmake.in")
 
 # Exercise the same public API as a consumer application.
 set(scene_tools "${CMAKE_CURRENT_SOURCE_DIR}/../Source/RenderEngine/tools/scene_capture")

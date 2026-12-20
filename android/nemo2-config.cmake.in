@@ -14,5 +14,6 @@ target_link_libraries(nemo2::nemo_android INTERFACE nemo2::CK2)
 target_link_libraries(nemo2::CK2 INTERFACE nemo2::VxMath)
 target_link_libraries(nemo2::VxMath INTERFACE nemo2::SDL3)
 target_compile_definitions(nemo2::VxMath INTERFACE
-    VXMATH_ENABLE_X87_EMULATION=1 VX_BACKEND_SDL3=1 VX_SIMD_USE_SIMDE=1)
+    $<FILTER:$<TARGET_PROPERTY:VxMath,INTERFACE_COMPILE_DEFINITIONS>,INCLUDE,^VXMATH_ENABLE_X87_EMULATION=>
+    VX_BACKEND_SDL3=1 VX_SIMD_USE_SIMDE=1)
 target_compile_options(nemo2::VxMath INTERFACE -ffp-contract=off -fno-strict-aliasing)
