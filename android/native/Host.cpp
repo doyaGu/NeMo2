@@ -400,7 +400,7 @@ struct Session {
         for (int i = 0; i < entities.Size(); ++i) {
             auto *entity = static_cast<CK3dEntity *>(entities[i]);
             auto *mesh = entity->GetCurrentMesh();
-            if (!mesh || !mesh->GetVertexCount()) continue;
+            if (!mesh || !mesh->GetVertexCount() || !entity->IsVisible()) continue;
             const auto &box = entity->GetBoundingBox(FALSE);
             if (box.IsValid() && isfinite(box.GetHalfSize().Magnitude())) bounds.Merge(box);
         }

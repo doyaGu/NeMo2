@@ -70,7 +70,7 @@ public final class PlayerActivity extends ProjectActivity {
             pause.setVisibility(View.GONE);
             if (view.isPaused()) view.setPaused(false);
             if (kind == NemoView.Content.NO_MESH) {
-                Toast.makeText(this, "No mesh to preview. Open Objects to inspect the file.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "No visible mesh to preview. Open Objects to inspect the file.", Toast.LENGTH_LONG).show();
             }
         });
         bar.addView(button("Objects", () -> view.inspect(text -> report(file.getName(), text))));
