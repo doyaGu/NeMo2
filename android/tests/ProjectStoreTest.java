@@ -46,6 +46,17 @@ public final class ProjectStoreTest {
         File next = store.install(ProjectStore.zip(new ByteArrayInputStream(archive("entry.cmo", "data/中文.nmo"))),
                 content -> ProjectStore.child(content, "entry.cmo"));
         if (!next.equals(store.current()) || first.exists()) throw new AssertionError("Uncommitted version");
+        ProjectStore.Source directory = w -> w.file("main.cmo", new ByteArrayInputStream(PAYLOAD));
+        File a = store.install("content://provider/tree/A", directory, content -> {});
+        File saveA = ProjectStore.saves(root, a, new File(a, "main.cmo"));
+        File b = store.install("content://provider/document/B.zip",
+                ProjectStore.zip(new ByteArrayInputStream(archive("main.cmo"))), content -> {});
+        if (saveA.equals(ProjectStore.saves(root, b, new File(b, "main.cmo"))))
+            throw new AssertionError("Unrelated projects shared saves");
+        File again = store.install("content://provider/tree/A", directory, content -> {});
+        if (!saveA.equals(ProjectStore.saves(root, store.current(), new File(again, "main.cmo"))) ||
+                saveA.equals(ProjectStore.saves(root, again, new File(again, "other/main.cmo"))))
+            throw new AssertionError("Save identity must follow the source and entry");
         System.out.println("ProjectStore: directory, ZIP, case, Unicode, limits and rollback passed");
         File state = new File(root, "saves/orbit");
         CheckpointFile checkpoint = new CheckpointFile(state);

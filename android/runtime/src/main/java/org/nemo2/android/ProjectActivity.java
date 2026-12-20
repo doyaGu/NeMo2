@@ -52,8 +52,7 @@ public abstract class ProjectActivity extends Activity {
     protected void releaseControls() {}
     protected String description() { return "导入自有项目的 ZIP 或资源目录。文件会复制到应用私有空间。"; }
     protected File saves(File root, File file) {
-        String relative = root.toURI().relativize(file.toURI()).getPath();
-        return new File(getFilesDir(), "saves/" + relative);
+        return ProjectStore.saves(getFilesDir(), root, file);
     }
 
     @Override protected void onCreate(Bundle state) {
@@ -182,7 +181,7 @@ public abstract class ProjectActivity extends Activity {
         setContentView(status);
         pending = imports.submit(() -> {
             try {
-                File project = store.install(new DocumentSource(getContentResolver(), uri)::copy, root -> {
+                File project = store.install(uri.toString(), new DocumentSource(getContentResolver(), uri)::copy, root -> {
                     if (entries(root).isEmpty()) throw new IOException("没有可用的项目入口");
                 });
                 runOnUiThread(() -> { if (token == request) select(project); });

@@ -7,6 +7,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -90,7 +91,7 @@ public final class ProjectStore {
         File marker = new File(storage, "current");
         if (!marker.isFile()) return null;
         String id = new String(Files.readAllBytes(marker.toPath()), StandardCharsets.UTF_8);
-        if (!id.matches("project-[0-9]+")) throw new IOException("无效项目版本");
+        if (!id.matches("project-([0-9a-f]{32}-)?[0-9]+")) throw new IOException("无效项目版本");
         File active = new File(storage, id);
         if (!active.isDirectory()) throw new IOException("项目文件丢失");
         return active;
@@ -102,10 +103,26 @@ public final class ProjectStore {
         if (!file.delete() && file.exists()) file.deleteOnExit();
     }
 
-    public synchronized File install(Source source, Validator validator) throws IOException {
+    static File saves(File files, File root, File entry) {
+        String version = root.getName();
+        String relative = root.toPath().relativize(entry.toPath()).toString();
+        // Imports predating source IDs retain their original save location.
+        int end = version.lastIndexOf('-');
+        String key = end > "project-".length() ? version.substring(0, end) + "/" : "";
+        return new File(files, "saves/" + key + relative);
+    }
+
+    public File install(Source source, Validator validator) throws IOException {
+        return install(null, source, validator);
+    }
+
+    synchronized File install(String uri, Source source, Validator validator) throws IOException {
         Files.createDirectories(storage.toPath());
         File previous = current();
-        File incoming = Files.createTempDirectory(storage.toPath(), "project-").toFile().getCanonicalFile();
+        String prefix = "project-";
+        if (uri != null)
+            prefix += UUID.nameUUIDFromBytes(uri.getBytes(StandardCharsets.UTF_8)).toString().replace("-", "") + "-";
+        File incoming = Files.createTempDirectory(storage.toPath(), prefix).toFile().getCanonicalFile();
         boolean committed = false;
         try {
             source.copy(new Writer(incoming, limit));
