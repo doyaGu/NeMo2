@@ -64,6 +64,58 @@ def patch_acquire(source):
 """ + success)
 
 
+def patch_vulkan(source):
+    source = patch_acquire(source)
+    # Keep only the driver's serialized data across Surface changes. The device
+    # and its pipelines still belong to one render context.
+    source = replace_once(source, '#include "../SDL_sysgpu.h"',
+                          '#include "../SDL_sysgpu.h"\n#include "../../SDL_properties_c.h"')
+    source = replace_once(source, "    VkDevice logicalDevice;", """    VkDevice logicalDevice;
+    VkPipelineCache pipelineCache;""")
+    claim = "            SDL_SetPointerProperty(SDL_GetWindowProperties(window), WINDOW_PROPERTY_DATA, windowData);"
+    source = replace_once(source, claim, claim + """
+            SDL_PropertiesID cache = (SDL_PropertiesID)SDL_GetNumberProperty(SDL_GetWindowProperties(window), "NeMo2.GPUCache", 0);
+            if (cache && !renderer->pipelineCache) {
+                const size_t *data = SDL_GetPointerProperty(cache, "Vulkan", NULL);
+                VkPipelineCacheCreateInfo info = { .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO };
+                if (data) {
+                    info.initialDataSize = *data;
+                    info.pInitialData = data + 1;
+                }
+                if (renderer->vkCreatePipelineCache(renderer->logicalDevice, &info, NULL, &renderer->pipelineCache) != VK_SUCCESS) {
+                    renderer->pipelineCache = VK_NULL_HANDLE;
+                }
+                SDL_ClearProperty(cache, "Vulkan");
+            }""")
+    source = replace_once(source, """    // TODO: enable pipeline caching
+    vulkanResult = renderer->vkCreateGraphicsPipelines(
+        renderer->logicalDevice,
+        VK_NULL_HANDLE,""", """    vulkanResult = renderer->vkCreateGraphicsPipelines(
+        renderer->logicalDevice,
+        renderer->pipelineCache,""")
+    release = "    SDL_ClearProperty(SDL_GetWindowProperties(window), WINDOW_PROPERTY_DATA);"
+    source = replace_once(source, release, """    SDL_PropertiesID cache = (SDL_PropertiesID)SDL_GetNumberProperty(SDL_GetWindowProperties(window), "NeMo2.GPUCache", 0);
+    if (cache && renderer->pipelineCache) {
+        size_t size = 0;
+        if (renderer->vkGetPipelineCacheData(renderer->logicalDevice, renderer->pipelineCache, &size, NULL) == VK_SUCCESS &&
+            size && size <= 8 * 1024 * 1024) {
+            size_t *data = SDL_malloc(sizeof(*data) + size);
+            if (data && renderer->vkGetPipelineCacheData(renderer->logicalDevice, renderer->pipelineCache, &size, data + 1) == VK_SUCCESS) {
+                *data = size;
+                SDL_SetFreeableProperty(cache, "Vulkan", data);
+            } else {
+                SDL_free(data);
+            }
+        }
+    }
+""" + release)
+    destroy = "    renderer->vkDestroyDevice(renderer->logicalDevice, NULL);"
+    return replace_once(source, destroy, """    if (renderer->pipelineCache) {
+        renderer->vkDestroyPipelineCache(renderer->logicalDevice, renderer->pipelineCache, NULL);
+    }
+""" + destroy)
+
+
 def prepare(output, archive):
     output.mkdir(parents=True, exist_ok=True)
     target = output / f"SDL3-{VERSION}"
@@ -89,7 +141,7 @@ def prepare(output, archive):
             package.extractall(staging, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
         root = Path(staging) / target.name
         for name, patch in (("video/android/SDL_androidwindow.c", patch_window),
-                            ("gpu/vulkan/SDL_gpu_vulkan.c", patch_acquire)):
+                            ("gpu/vulkan/SDL_gpu_vulkan.c", patch_vulkan)):
             file = root / "src" / name
             file.write_bytes(patch(file.read_text(encoding="utf-8")).encode("utf-8"))
         (root / stamp.name).write_text(revision)

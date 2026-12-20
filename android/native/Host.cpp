@@ -147,6 +147,7 @@ struct Session {
     const unsigned int serial = ++nextSession;
     SDL_Window *window = nullptr;
     CKSdlGpuWindowStatus windowStatus;
+    SDL_PropertiesID gpuCache = SDL_CreateProperties();
     CKContext *context = nullptr;
 #ifdef NEMO_SDL_SOUND
     SdlSoundManager *audio = nullptr;
@@ -327,6 +328,7 @@ struct Session {
 
     ~Session() {
         Detach();
+        SDL_DestroyProperties(gpuCache);
 #ifdef NEMO_TT_INTERFACE
         if (context) {
             if (auto *manager = InterfaceManager::GetManager(context)) {
@@ -355,7 +357,11 @@ struct Session {
         window = SDL_CreateWindowWithProperties(props);
         SDL_DestroyProperties(props);
         windowStatus = {};
-        if (window) SDL_SetPointerProperty(SDL_GetWindowProperties(window), CKSDL_GPU_WINDOW_STATUS_PROPERTY, &windowStatus);
+        if (window) {
+            SDL_PropertiesID properties = SDL_GetWindowProperties(window);
+            SDL_SetPointerProperty(properties, CKSDL_GPU_WINDOW_STATUS_PROPERTY, &windowStatus);
+            SDL_SetNumberProperty(properties, "NeMo2.GPUCache", gpuCache);
+        }
         return window != nullptr;
     }
 
