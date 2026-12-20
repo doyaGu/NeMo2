@@ -8,6 +8,11 @@ string(TOUPPER "${NEMO_X87}" NEMO_X87)
 if (NOT NEMO_X87 MATCHES "^(AUTO|OFF|SOFT|HARD)$")
     message(FATAL_ERROR "NEMO_X87 must be AUTO, OFF, SOFT or HARD")
 endif ()
+if (NOT NEMO_X87 STREQUAL "AUTO")
+    # Leave IVP's cache intact so AUTO restores its independent selections.
+    set(IVP_X87_ARITHMETIC "${NEMO_X87}")
+    set(IVP_X87_ARITHMETIC_TRANSCENDENTAL "${NEMO_X87}")
+endif ()
 
 include(NeMo2Modules)
 nemo_configure_modules()

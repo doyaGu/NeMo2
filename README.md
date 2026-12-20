@@ -62,6 +62,8 @@ x87 emulation in VxMath and IVP, including IVP transcendental functions.
 `HARD` selects the host x87 in IVP on 32-bit x86 and keeps VxMath's portable
 model. The default `AUTO` uses the individual module settings. Switching
 back to `AUTO` restores those settings without clearing the build directory.
+Standalone IVP builds use `IVP_X87_ARITHMETIC` and
+`IVP_X87_ARITHMETIC_TRANSCENDENTAL` independently of `NEMO_X87`.
 
 For Android, pass `--x87 AUTO`, `--x87 OFF` or `--x87 SOFT` to
 `android/build.py` when building native libraries. The AAR's CMake package
