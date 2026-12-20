@@ -4,6 +4,7 @@
 #include <android/log.h>
 #include <SDL3/SDL.h>
 #include "CKAll.h"
+#include "CKSdlGpuRasterizer.h"
 #include "PluginCheck.h"
 #include "CKInputManager.h"
 #include "CKDebugContext.h"
@@ -145,6 +146,7 @@ struct Session {
     Diagnostics diagnostics;
     const unsigned int serial = ++nextSession;
     SDL_Window *window = nullptr;
+    CKSdlGpuWindowStatus windowStatus;
     CKContext *context = nullptr;
 #ifdef NEMO_SDL_SOUND
     SdlSoundManager *audio = nullptr;
@@ -279,10 +281,10 @@ struct Session {
     }
 
     int Render() {
+        if (windowStatus.Pending && !SDL_QueryGPUFence(windowStatus.Device, windowStatus.Pending)) return 4;
+        windowStatus.Redraw = false;
         CKERROR result = render->Render();
-        if (result == CK_OK && SDL_GetBooleanProperty(SDL_GetWindowProperties(window),
-                                                       "CKRasterizer.SDL_gpu.redraw", false))
-            return 4;
+        if (result == CK_OK && windowStatus.Redraw) return 4;
         return result;
     }
 
@@ -343,6 +345,8 @@ struct Session {
         SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, height);
         window = SDL_CreateWindowWithProperties(props);
         SDL_DestroyProperties(props);
+        windowStatus = {};
+        if (window) SDL_SetPointerProperty(SDL_GetWindowProperties(window), CKSDL_GPU_WINDOW_STATUS_PROPERTY, &windowStatus);
         return window != nullptr;
     }
 

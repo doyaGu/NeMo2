@@ -123,6 +123,20 @@ def main():
             a, b = frame('A'), frame('B')
             press(tree().find(".//node[@text='Detach']"))
             press(tree().find(".//node[@text='Attach']"))
+            # A paused view has no simulation frames to repair a missed redraw.
+            # Sample the globe at the center of the first pane, away from controls.
+            pixels = adb('exec-out', 'screencap')
+            width, height, fmt = struct.unpack_from('<III', pixels)
+            start = len(pixels) - width * height * 4
+            if fmt not in (1, 2) or start not in (12, 16):
+                raise RuntimeError('Expected an RGBA or RGBX emulator screenshot')
+            cx = width // (4 if width > height else 2)
+            cy = height // (2 if width > height else 4)
+            radius = min(cx, cy) // 3
+            offsets = (start + 4 * (y * width + x) for y in range(cy-radius, cy+radius, 8)
+                       for x in range(cx-radius, cx+radius, 8))
+            if len({pixels[i:i+3] for i in offsets}) < 12:
+                raise RuntimeError('Paused view did not repaint its scene')
             if frame('A') != a or frame('B') <= b:
                 raise RuntimeError('Rebind advanced the paused view or stalled its peer')
             press(tree().find(".//node[@text='Resume']"))
