@@ -119,13 +119,13 @@ def main():
             return int(match.group(1))
 
         if args.rebind_emulator:
-            press(tree().find(".//node[@text='暂停']"))
+            press(tree().find(".//node[@text='Pause']"))
             a, b = frame('A'), frame('B')
-            press(tree().find(".//node[@text='解绑']"))
-            press(tree().find(".//node[@text='绑定']"))
+            press(tree().find(".//node[@text='Detach']"))
+            press(tree().find(".//node[@text='Attach']"))
             if frame('A') != a or frame('B') <= b:
                 raise RuntimeError('Rebind advanced the paused view or stalled its peer')
-            press(tree().find(".//node[@text='继续']"))
+            press(tree().find(".//node[@text='Resume']"))
             print('Paused view rebound without advancing, peer continued rendering')
         if not args.text_emulator:
             return
@@ -137,7 +137,7 @@ def main():
             adb('shell', 'input', 'keyevent', 'BACK')
             time.sleep(.7)
         editor = tree()
-        expected = '轨道 A 🪐'
+        expected = 'Orbit A 🪐'
         if not any(n.get('text') == expected for n in editor.iter('node')):
             raise RuntimeError('Missing sample editor text')
         press(editor.find(".//node[@resource-id='android:id/button1']"))

@@ -32,9 +32,9 @@ public final class ProjectStoreTest {
         File root = new File(args[0]).getCanonicalFile();
         ProjectStore store = new ProjectStore(root, 12);
         File first = store.install(w -> {
-            w.directory("模型");
-            w.file("模型/scene.nmo", new ByteArrayInputStream(PAYLOAD));
-        }, content -> ProjectStore.child(ProjectStore.child(content, "模型"), "SCENE.NMO"));
+            w.directory("Modèle");
+            w.file("Modèle/scene.nmo", new ByteArrayInputStream(PAYLOAD));
+        }, content -> ProjectStore.child(ProjectStore.child(content, "Modèle"), "SCENE.NMO"));
         for (String invalid : new String[]{"../escape", "/absolute", "a/../../x", "D:/outside", "entry.CMO",
                                           "a//b", "a/./b", "..\\outside"}) {
             reject(store, ProjectStore.zip(new ByteArrayInputStream(archive("entry.cmo", invalid))), first);
@@ -43,7 +43,7 @@ public final class ProjectStoreTest {
         reject(store, ProjectStore.zip(new ByteArrayInputStream(archive("entry.cmo", "a", "b", "c"))), first);
         reject(store, w -> { w.file("entry.cmo", new ByteArrayInputStream(PAYLOAD)); throw new IOException("disk full"); }, first);
         reject(store, w -> { throw new InterruptedIOException(); }, first);
-        File next = store.install(ProjectStore.zip(new ByteArrayInputStream(archive("entry.cmo", "data/中文.nmo"))),
+        File next = store.install(ProjectStore.zip(new ByteArrayInputStream(archive("entry.cmo", "data/café.nmo"))),
                 content -> ProjectStore.child(content, "entry.cmo"));
         if (!next.equals(store.current()) || first.exists()) throw new AssertionError("Uncommitted version");
         ProjectStore.Source directory = w -> w.file("main.cmo", new ByteArrayInputStream(PAYLOAD));
@@ -67,7 +67,7 @@ public final class ProjectStoreTest {
         if (!saveA.equals(ProjectStore.saves(root, store.current(), new File(again, "main.cmo"))) ||
                 saveA.equals(ProjectStore.saves(root, again, new File(again, "other/main.cmo"))))
             throw new AssertionError("Save identity must follow the source and entry");
-        System.out.println("ProjectStore: directory, ZIP, case, Unicode, limits and rollback passed");
+        System.out.println("ProjectStore: imports, Unicode, limits, rollback, save isolation and transitions passed");
         File state = new File(root, "saves/orbit");
         CheckpointFile checkpoint = new CheckpointFile(state);
         if (checkpoint.read() != null) throw new AssertionError("Unexpected initial snapshot");

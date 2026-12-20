@@ -48,7 +48,7 @@ public final class SampleActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(this);
         String label = index == 0 ? "A" : "B";
-        title.setText("  " + label + "   ·   点击命名");
+        title.setText("  " + label + "   ·   Rename");
         title.setSingleLine();
         title.setTextColor(0xff9de4f1);
         title.setTextSize(16);
@@ -62,32 +62,34 @@ public final class SampleActivity extends Activity {
         views[index] = view;
         title.setOnClickListener(v -> {
             if (view.isPaused() || view.getVisibility() != View.VISIBLE) return;
-            view.promptText("相机名称", "轨道 " + label + " 🪐", 48, name -> {
+            view.promptText("Camera name", "Orbit " + label + " 🪐", 48, name -> {
                 if (name.isEmpty()) return;
                 view.commitText(name);
                 title.setText("  " + label + "   ·   " + name);
             });
         });
         title.setOnLongClickListener(v -> {
-            view.inspect(info -> new android.app.AlertDialog.Builder(this).setTitle("视图 " + label)
+            view.inspect(info -> new android.app.AlertDialog.Builder(this).setTitle("View " + label)
                     .setMessage(info).setPositiveButton(android.R.string.ok, null).show());
             return true;
         });
         Button pause = new Button(this);
+        pause.setAllCaps(false);
         pause.setSelected(view.isPaused());
-        pause.setText(view.isPaused() ? "继续" : "暂停");
+        pause.setText(view.isPaused() ? "Resume" : "Pause");
         pause.setOnClickListener(v -> {
             v.setSelected(!v.isSelected());
             view.setPaused(v.isSelected());
-            pause.setText(v.isSelected() ? "继续" : "暂停");
+            pause.setText(v.isSelected() ? "Resume" : "Pause");
         });
         bar.addView(pause);
         Button toggle = new Button(this);
-        toggle.setText(view.getVisibility() == View.VISIBLE ? "解绑" : "绑定");
+        toggle.setAllCaps(false);
+        toggle.setText(view.getVisibility() == View.VISIBLE ? "Detach" : "Attach");
         toggle.setOnClickListener(v -> {
             boolean visible = view.getVisibility() == View.VISIBLE;
             view.setVisibility(visible ? View.INVISIBLE : View.VISIBLE);
-            toggle.setText(visible ? "绑定" : "解绑");
+            toggle.setText(visible ? "Attach" : "Detach");
         });
         bar.addView(toggle);
         pane.addView(bar);

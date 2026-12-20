@@ -20,7 +20,7 @@ final class DocumentSource {
 
     private InputStream open(Uri document) throws IOException {
         InputStream stream = resolver.openInputStream(document);
-        if (stream == null) throw new IOException("无法打开所选文档");
+        if (stream == null) throw new IOException("Cannot open the selected document");
         return stream;
     }
 
@@ -38,11 +38,11 @@ final class DocumentSource {
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, id);
         String[] columns = {Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE};
         try (Cursor cursor = resolver.query(children, columns, null, null, null)) {
-            if (cursor == null) throw new IOException("无法列出目录");
+            if (cursor == null) throw new IOException("Cannot list the folder");
             while (cursor.moveToNext()) {
                 String child = cursor.getString(0);
                 String name = cursor.getString(1);
-                if (name == null || name.contains("/")) throw new IOException("无效文件名");
+                if (name == null || name.contains("/")) throw new IOException("Invalid filename");
                 String path = parent + name;
                 if (Document.MIME_TYPE_DIR.equals(cursor.getString(2))) {
                     writer.directory(path);

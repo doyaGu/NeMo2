@@ -50,7 +50,7 @@ public abstract class ProjectActivity extends Activity {
     protected abstract ArrayList<File> entries(File root) throws IOException;
     protected void controls(File file) {}
     protected void releaseControls() {}
-    protected String description() { return "导入自有项目的 ZIP 或资源目录。文件会复制到应用私有空间。"; }
+    protected String description() { return "Import a ZIP file or a project folder. Files are copied to private app storage."; }
     protected File saves(File root, File file) {
         return ProjectStore.saves(getFilesDir(), root, file);
     }
@@ -91,22 +91,22 @@ public abstract class ProjectActivity extends Activity {
     // open a path directly from saved state or guess a replacement project.
     private void recover(String version, String entry, boolean paused) {
         long token = ++request;
-        setContentView(label("正在重新打开项目…", 18, Color.WHITE));
+        setContentView(label("Reopening project…", 18, Color.WHITE));
         pending = imports.submit(() -> {
             try {
                 File root = store.current();
-                if (root == null || !root.getName().equals(version)) throw new IOException("导入的项目已更换");
+                if (root == null || !root.getName().equals(version)) throw new IOException("The imported project has changed.");
                 for (File file : entries(root)) {
                     if (!root.toURI().relativize(file.toURI()).getPath().equals(entry)) continue;
                     runOnUiThread(() -> {
                         if (token != request) return;
                         launch(root, file, null, paused);
                         if (view != null) android.widget.Toast.makeText(this,
-                                "系统已回收原进程，已重新打开项目", android.widget.Toast.LENGTH_LONG).show();
+                                "Android ended the previous session. The project has reopened.", android.widget.Toast.LENGTH_LONG).show();
                     });
                     return;
                 }
-                throw new IOException("原项目入口已不存在");
+                throw new IOException("The original entry is missing.");
             } catch (IOException | RuntimeException failure) {
                 runOnUiThread(() -> { if (token == request) home(failure.getMessage()); });
             }
@@ -154,12 +154,12 @@ public abstract class ProjectActivity extends Activity {
         panel.addView(label(description(), 15, 0xffb1ccda));
         try {
             File active = store.current();
-            if (active != null) panel.addView(button("打开已导入的项目", () -> select(active)), dp(270), dp(54));
+            if (active != null) panel.addView(button("Open imported project", () -> select(active)), dp(270), dp(54));
         } catch (IOException error) { message = error.getMessage(); }
         LinearLayout buttons = new LinearLayout(this);
         buttons.setGravity(Gravity.CENTER);
-        buttons.addView(button("选择 ZIP", () -> browse(ZIP)), dp(135), dp(54));
-        buttons.addView(button("选择目录", () -> browse(TREE)), dp(135), dp(54));
+        buttons.addView(button("Choose ZIP", () -> browse(ZIP)), dp(135), dp(54));
+        buttons.addView(button("Choose folder", () -> browse(TREE)), dp(135), dp(54));
         panel.addView(buttons);
         if (message != null) panel.addView(label(message, 14, 0xffffbd81));
         setContentView(panel);
@@ -176,17 +176,17 @@ public abstract class ProjectActivity extends Activity {
         if (result != RESULT_OK || data == null || data.getData() == null || (code != ZIP && code != TREE)) return;
         Uri uri = data.getData();
         long token = ++request;
-        TextView status = label("正在复制并校验项目…\n按返回键取消", 18, Color.WHITE);
+        TextView status = label("Copying and checking project…\nPress Back to cancel", 18, Color.WHITE);
         status.setBackgroundColor(0xff0d1725);
         setContentView(status);
         pending = imports.submit(() -> {
             try {
                 File project = store.install(uri.toString(), new DocumentSource(getContentResolver(), uri)::copy, root -> {
-                    if (entries(root).isEmpty()) throw new IOException("没有可用的项目入口");
+                    if (entries(root).isEmpty()) throw new IOException("No playable project found");
                 });
                 runOnUiThread(() -> { if (token == request) select(project); });
             } catch (IOException | RuntimeException failure) {
-                runOnUiThread(() -> { if (token == request) home("导入失败  " + failure.getMessage()); });
+                runOnUiThread(() -> { if (token == request) home("Import failed · " + failure.getMessage()); });
             }
         });
     }
@@ -196,14 +196,14 @@ public abstract class ProjectActivity extends Activity {
         pending = imports.submit(() -> {
             try {
                 ArrayList<File> files = entries(root);
-                if (files.isEmpty()) throw new IOException("未找到入口");
+                if (files.isEmpty()) throw new IOException("No entry found");
                 files.sort((a, b) -> a.getPath().compareToIgnoreCase(b.getPath()));
                 String[] names = new String[files.size()];
                 for (int i = 0; i < files.size(); ++i) names[i] = files.get(i).getPath().substring(root.getPath().length() + 1);
                 runOnUiThread(() -> {
                     if (token != request) return;
                     if (files.size() == 1) launch(root, files.get(0));
-                    else new AlertDialog.Builder(this).setTitle("选择项目入口").setItems(names,
+                    else new AlertDialog.Builder(this).setTitle("Select an entry").setItems(names,
                             (dialog, index) -> launch(root, files.get(index))).setOnCancelListener(d -> home(null)).show();
                 });
             } catch (IOException error) {
@@ -234,7 +234,7 @@ public abstract class ProjectActivity extends Activity {
                 view = session.attach(this, this::home);
             } else {
                 File[] folders = file.getParentFile().listFiles(File::isDirectory);
-                if (folders == null) throw new IOException("无法读取资源目录");
+                if (folders == null) throw new IOException("Cannot read the resource folder");
                 Arrays.sort(folders);
                 view = NemoView.composition(this, file, contentRoot(root, file), saves(root, file), folders, projectLibrary(), this::home);
                 if (paused) view.setPaused(true);
@@ -255,7 +255,7 @@ public abstract class ProjectActivity extends Activity {
         if (view != null) home(null);
         else if (pending != null && !pending.isDone()) {
             pending.cancel(true);
-            home("已取消");
+            home("Canceled");
         } else super.onBackPressed();
     }
 

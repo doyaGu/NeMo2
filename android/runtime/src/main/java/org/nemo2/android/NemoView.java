@@ -263,7 +263,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
             pauseAtBreakpoint();
         } else if (result == 1) {
             release();
-            activity.runOnUiThread(() -> { if (!closed) error.accept("已退出项目"); });
+            activity.runOnUiThread(() -> { if (!closed) error.accept("Project closed"); });
         } else if (result == 3 && paths.length >= 2) {
             stopAudio();
             nativePause(handle);
@@ -272,7 +272,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
                 activity.runOnUiThread(() -> {
                     if (closed) return;
                     if (onProject != null) onProject.accept(target);
-                    else error.accept("未设置项目切换处理器");
+                    else error.accept("No project switch handler is registered.");
                 });
             } catch (IOException e) { fail(e.getMessage()); }
         } else fail("NeMo2 frame error " + result);
@@ -370,7 +370,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
             clearInput();
             if (!activity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION,
                     0x00401000)) {
-                fail("NeMo2 需要 Vulkan 1.1 或更高版本，当前设备没有声明这项支持。");
+                fail("NeMo2 requires Vulkan 1.1 or later. This device does not report support.");
                 return;
             }
             try { prepareStorage(); }
