@@ -4,6 +4,7 @@
 #include <android/log.h>
 #include <SDL3/SDL.h>
 #include "CKAll.h"
+#include "VxFPUControlWord.h"
 #include "CKSdlGpuRasterizer.h"
 #include "PluginCheck.h"
 #include "CKInputManager.h"
@@ -520,6 +521,7 @@ struct Session {
             }
         }
         if (!render) return SDL_SetError("Missing SDL_GPU rasterizer");
+        VxInitializeMathEnvironment();
         render->SetClearBackground(TRUE);
         render->SetClearZBuffer(TRUE);
         auto *input = static_cast<CKInputManager *>(context->GetManagerByGuid(INPUT_MANAGER_GUID));
@@ -601,6 +603,7 @@ extern "C" JNIEXPORT jstring NEMO(nativeError)(JNIEnv *env, jclass) {
 }
 
 extern "C" JNIEXPORT jlong NEMO(nativeOpen)(JNIEnv *, jclass) {
+    VxInitializeMathEnvironment();
     if (!users && !Start()) {
         __android_log_print(ANDROID_LOG_ERROR, "NeMo2", "Startup: %s", SDL_GetError());
         return 0;
