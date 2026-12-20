@@ -33,6 +33,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.IntUnaryOperator;
 
 /** Construct and control on the UI thread. Close from Activity.onDestroy. */
 public final class NemoView extends SurfaceView implements SurfaceHolder.Callback, AutoCloseable {
@@ -76,6 +77,9 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
     private long handle, frames;
     private int attached = -1;
     private boolean scheduled;
+    private int[] keyScans;
+    private IntUnaryOperator keySource;
+    private int keyMask;
     private final long[] pressedAt = new long[512];
     private final boolean[] pendingUp = new boolean[512];
     private String typing = "";
@@ -224,6 +228,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
             typingKey = ch == ' ' ? 44 : ch == '0' ? 39 : ch <= '9' ? 30 + ch - '1' : 4 + ch - 'A';
             nativeKey(handle, typingKey, true);
         }
+        if (keySource != null) applyKeys(keySource.applyAsInt(keyMask));
         if (!processFrame()) return;
         if (!preview && ready() && nativeWantsAudio(handle)) {
             lastAudio = SystemClock.elapsedRealtime();
@@ -474,6 +479,34 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
         });
     }
 
+    /** Poll continuous controls on the engine thread before each input frame.
+     * The source receives the previous mask and returns one bit per SDL scancode.
+     * Pass null as the source to release the keys and stop polling. */
+    public void setKeySource(int[] scancodes, IntUnaryOperator source) {
+        int[] scans = source == null ? null : scancodes.clone();
+        if (scans != null) {
+            if (scans.length > Integer.SIZE) throw new IllegalArgumentException("Too many keys");
+            for (int code : scans)
+                if (code <= 0 || code >= pendingUp.length) throw new IllegalArgumentException("Invalid scancode");
+        }
+        worker.post(() -> {
+            if (keyMask != 0 && ready()) applyKeys(0);
+            keyMask = 0;
+            keyScans = scans;
+            keySource = source;
+        });
+    }
+
+    private void applyKeys(int mask) {
+        int changed = mask ^ keyMask;
+        if (changed == 0) return;
+        for (int i = 0; i < keyScans.length; ++i) {
+            int bit = 1 << i;
+            if ((changed & bit) != 0) nativeKey(handle, keyScans[i], (mask & bit) != 0);
+        }
+        keyMask = mask;
+    }
+
     public void sendKey(int scancode, boolean down) {
         int token = generation;
         if (scancode <= 0 || scancode >= pendingUp.length) return;
@@ -490,6 +523,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
     }
 
     private void clearInput() {
+        keyMask = 0;
         typing = "";
         typingKey = 0;
         java.util.Arrays.fill(pressedAt, 0);
