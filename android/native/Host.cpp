@@ -157,6 +157,8 @@ struct Session {
     const NemoCheckpoint *checkpoint = nullptr;
     void *scene = nullptr;
     CK_ID camera = 0;
+    VxColor background;
+    CK_ID backgroundTexture = 0;
     bool attached = false;
     bool preview = false;
     bool active = false;
@@ -306,6 +308,13 @@ struct Session {
         if (render) {
             if (attached && api && api->detach) api->detach(context, render, scene);
             if (auto *cam = render->GetAttachedCamera()) camera = cam->GetID();
+            if (attached && !api) {
+                if (auto *material = render->GetBackgroundMaterial()) {
+                    background = material->GetDiffuse();
+                    auto *texture = material->GetTexture();
+                    backgroundTexture = texture ? texture->GetID() : 0;
+                }
+            }
             if (auto *level = context->GetCurrentLevel()) level->RemoveRenderContext(render);
             context->GetRenderManager()->DestroyRenderContext(render);
             render = nullptr;
@@ -541,6 +550,13 @@ struct Session {
         auto *level = context->GetCurrentLevel();
         if (!level) return SDL_SetError("Level unavailable");
         level->AddRenderContext(render, TRUE);
+        // Adding the context reapplies scene defaults, even after scripts changed the background.
+        if (!initial && !api) {
+            if (auto *material = render->GetBackgroundMaterial()) {
+                material->SetDiffuse(background);
+                material->SetTexture0(CKTexture::Cast(context->GetObject(backgroundTexture)));
+            }
+        }
         auto *cam = camera ? static_cast<CKCamera *>(context->GetObject(camera)) : nullptr;
         if (!cam && !preview) {
             const auto &cams = context->GetObjectListByType(CKCID_CAMERA, TRUE);
