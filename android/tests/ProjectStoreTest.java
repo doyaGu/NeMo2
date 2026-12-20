@@ -33,8 +33,16 @@ public final class ProjectStoreTest {
         ProjectStore store = new ProjectStore(root, 12);
         File first = store.install(w -> {
             w.directory("Modèle");
+            w.directory("Modèle/Textures");
+            w.directory("Common");
             w.file("Modèle/scene.nmo", new ByteArrayInputStream(PAYLOAD));
         }, content -> ProjectStore.child(ProjectStore.child(content, "Modèle"), "SCENE.NMO"));
+        File model = new File(first, "Modèle");
+        File shared = new File(first, "Common");
+        if (!java.util.Arrays.equals(ProjectStore.resourceFolders(first, first), new File[]{shared, model}) ||
+                !java.util.Arrays.equals(ProjectStore.resourceFolders(first, model),
+                        new File[]{new File(model, "Textures"), shared}))
+            throw new AssertionError("Local resources must precede shared project folders");
         for (String invalid : new String[]{"../escape", "/absolute", "a/../../x", "D:/outside", "entry.CMO",
                                           "a//b", "a/./b", "..\\outside"}) {
             reject(store, ProjectStore.zip(new ByteArrayInputStream(archive("entry.cmo", invalid))), first);

@@ -16,7 +16,6 @@ import android.widget.TextView;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -233,10 +232,9 @@ public abstract class ProjectActivity extends Activity {
             if (session != null) {
                 view = session.attach(this, this::home);
             } else {
-                File[] folders = file.getParentFile().listFiles(File::isDirectory);
-                if (folders == null) throw new IOException("Cannot read the resource folder");
-                Arrays.sort(folders);
-                view = NemoView.composition(this, file, contentRoot(root, file), saves(root, file), folders, projectLibrary(), this::home);
+                File content = contentRoot(root, file);
+                File[] folders = ProjectStore.resourceFolders(content, file.getParentFile());
+                view = NemoView.composition(this, file, content, saves(root, file), folders, projectLibrary(), this::home);
                 if (paused) view.setPaused(true);
             }
             activeRoot = root;

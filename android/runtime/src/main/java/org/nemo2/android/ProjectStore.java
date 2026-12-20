@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.UUID;
@@ -149,6 +150,21 @@ public final class ProjectStore {
         } finally {
             if (!committed) discard(incoming);
         }
+    }
+
+    static File[] resourceFolders(File root, File directory) throws IOException {
+        File[] local = directory.listFiles(File::isDirectory);
+        if (local == null) throw new IOException("Cannot read the resource folder");
+        Arrays.sort(local);
+        if (root.equals(directory)) return local;
+
+        // Nested entries may share assets at the project root. Keep local folders first.
+        File[] shared = root.listFiles(f -> f.isDirectory() && !f.equals(directory));
+        if (shared == null) throw new IOException("Cannot read the project folder");
+        Arrays.sort(shared);
+        File[] folders = Arrays.copyOf(local, local.length + shared.length);
+        System.arraycopy(shared, 0, folders, local.length, shared.length);
+        return folders;
     }
 
     public static File child(File directory, String name) throws IOException {
