@@ -21,7 +21,7 @@ public final class PluginTest extends Activity {
             if (failure != null) throw new AssertionError(failure);
         }
         TextView report = new TextView(this);
-        report.setText("Plugin conflict, rollback and retry passed. Project paths passed.");
+        report.setText("Plugin conflict, rollback and retry passed. Project paths and sound lifetime passed.");
         setContentView(report);
         Log.i("NeMo2.PluginTest", report.getText().toString());
     }

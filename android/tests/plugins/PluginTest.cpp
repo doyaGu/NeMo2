@@ -48,6 +48,28 @@ const char *CheckPaths(CKContext *context) {
     return nullptr;
 }
 
+const char *CheckSoundDeletion(CKContext *context) {
+    auto *audio = static_cast<CKSoundManager *>(context->GetManagerByGuid(SOUND_MANAGER_GUID));
+    if (!audio) return "Sound manager missing";
+    CKWaveFormat format = {1, 1, 44100, 88200, 2, 16, 0};
+    auto *source = audio->CreateSource(CK_WAVESOUND_BACKGROUND, &format, 1024, FALSE);
+    if (!source) return "Cannot create sound source";
+    // A second instance is suppressed while the first is still registered.
+    const char *failure = nullptr;
+    if (!audio->CreateMinion(source)) {
+        failure = "Cannot duplicate sound source";
+    } else {
+        auto *object = context->CreateObject(CKCID_DATAARRAY);
+        if (!object || context->DestroyObject(object) != CK_OK)
+            failure = "Cannot delete test object";
+        else if (audio->CreateMinion(source, 1000.0f))
+            failure = "Deleting an object cleared unrelated sounds";
+    }
+    audio->ReleaseMinions();
+    audio->ReleaseSource(source);
+    return failure;
+}
+
 const char *CheckStartup(bool conflict) {
     auto *manager = CKGetPluginManager();
     if (manager->GetPluginDllCount() || manager->GetPluginCount(CKPLUGIN_MOVIE_READER))
@@ -63,9 +85,12 @@ const char *CheckStartup(bool conflict) {
             return "Unable to set up conflicting component";
         if (CheckPluginRegistry(manager)) return "Duplicate component was accepted";
     } else {
+        if (manager->RegisterPlugin((CKSTRING)"libSdlSoundManager.so") != CK_OK)
+            return "Unable to register the SDK sound manager";
         CKContext *context = nullptr;
         if (CKCreateContext(&context, nullptr, 0, 0) != CK_OK) return "Cannot create path test context";
         const char *failure = CheckPaths(context);
+        if (!failure) failure = CheckSoundDeletion(context);
         CKCloseContext(context);
         return failure;
     }
