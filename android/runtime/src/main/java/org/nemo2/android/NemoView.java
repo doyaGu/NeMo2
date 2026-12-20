@@ -29,7 +29,6 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
@@ -71,6 +70,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
     private boolean playingAudio;
     private long lastAudio;
     private volatile int generation;
+    private final Object surfaceUse = new Object();
     private volatile boolean closed, foreground, paused;
     // Only the engine thread accesses the native handle and frame scheduler.
     private long handle, frames;
@@ -95,9 +95,9 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
         private final String module, filename;
         private final String[] paths;
         private final CheckpointFile checkpoint;
-        private final long frames, nextCapture;
-        private final boolean paused, restored;
-        private long handle;
+        private final boolean paused;
+        private long handle, frames, nextCapture;
+        private boolean restored;
         private boolean consumed;
 
         private Retained(NemoView view) {
@@ -105,12 +105,15 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
             filename = view.filename;
             paths = view.paths;
             checkpoint = view.checkpoint;
-            frames = view.frames;
-            nextCapture = view.nextCapture;
             paused = view.paused;
-            restored = view.restored;
-            handle = view.handle;
-            view.handle = 0;
+            // Detach, transfer and reattach run in order on the same engine thread.
+            worker.post(() -> {
+                frames = view.frames;
+                nextCapture = view.nextCapture;
+                restored = view.restored;
+                handle = view.handle;
+                view.handle = 0;
+            });
         }
 
         /** Consume on the UI thread of the replacement Activity. */
@@ -118,13 +121,15 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
             if (consumed) throw new IllegalStateException("Session already transferred");
             NemoView view = new NemoView(activity, module, filename, paths, error);
             view.checkpoint = checkpoint;
-            view.frames = frames;
-            view.nextCapture = nextCapture;
             view.paused = paused;
-            view.restored = restored;
-            view.handle = handle;
-            if (handle != 0) Log.d("NeMo2", "Retained session at frame " + frames + " paused=" + paused);
-            handle = 0;
+            worker.post(() -> {
+                view.frames = frames;
+                view.nextCapture = nextCapture;
+                view.restored = restored;
+                view.handle = handle;
+                if (handle != 0) Log.d("NeMo2", "Retained session at frame " + frames + " paused=" + paused);
+                handle = 0;
+            });
             consumed = true;
             return view;
         }
@@ -132,9 +137,10 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
         @Override public void close() {
             if (consumed) return;
             consumed = true;
-            long abandoned = handle;
-            handle = 0;
-            if (abandoned != 0) worker.post(() -> nativeClose(abandoned));
+            worker.post(() -> {
+                if (handle != 0) nativeClose(handle);
+                handle = 0;
+            });
         }
     }
 
@@ -243,7 +249,11 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
     }
 
     private boolean processFrame() {
-        int result = nativeFrame(handle);
+        int result;
+        synchronized (surfaceUse) {
+            if (closed || attached != generation || handle == 0) return false;
+            result = nativeFrame(handle);
+        }
         if (result == 0) return true;
         if (result == 4) {
             if (paused || preview) retryRedraw();
@@ -276,8 +286,11 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
     }
 
     private void redraw() {
-        if (closed || attached != generation || handle == 0 || (!paused && !preview)) return;
-        int result = nativeRedraw(handle);
+        int result;
+        synchronized (surfaceUse) {
+            if (closed || attached != generation || handle == 0 || (!paused && !preview)) return;
+            result = nativeRedraw(handle);
+        }
         if (result == 4) retryRedraw();
         else if (result != 0) fail("Cannot repaint scene");
     }
@@ -372,7 +385,11 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
                 fail("NeMo2 startup failed · " + nativeError());
                 return;
             }
-            String issue = nativeAttach(handle, surface, width, height, module, filename, paths);
+            String issue;
+            synchronized (surfaceUse) {
+                if (closed || generation != token || !surface.isValid()) return;
+                issue = nativeAttach(handle, surface, width, height, module, filename, paths);
+            }
             if (issue != null) {
                 fail(issue);
                 return;
@@ -393,35 +410,24 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
 
     private void unbind(boolean finish, boolean retain) {
         if (finish && editor != null) editor.dismiss();
-        ++generation;
-        CountDownLatch done = new CountDownLatch(1);
+        // Wait only for this Surface's current use. No queued frame can pass
+        // the generation check once Android takes the Surface back.
+        synchronized (surfaceUse) { ++generation; }
         worker.post(() -> {
-            try {
-                if (scheduled) Choreographer.getInstance().removeFrameCallback(callback);
-                Choreographer.getInstance().removeFrameCallback(repaint);
-                scheduled = false;
-                stopAudio();
-                clearInput();
-                capture();
-                attached = -1;
-                if (finish) {
-                    if (retain) {
-                        if (handle != 0) nativeDetach(handle);
-                    } else release();
-                    owners.remove(this);
-                    SDL.setContext(owners.isEmpty() ? null : owners.get(owners.size() - 1).activity);
-                } else if (handle != 0) nativeDetach(handle);
-            } finally {
-                done.countDown();
+            if (scheduled) Choreographer.getInstance().removeFrameCallback(callback);
+            Choreographer.getInstance().removeFrameCallback(repaint);
+            scheduled = false;
+            stopAudio();
+            clearInput();
+            capture();
+            attached = -1;
+            if (finish && !retain) release();
+            else if (handle != 0) nativeDetach(handle);
+            if (finish) {
+                owners.remove(this);
+                SDL.setContext(owners.isEmpty() ? null : owners.get(owners.size() - 1).activity);
             }
         });
-        // Android can destroy the Surface as soon as this callback returns.
-        boolean interrupted = false;
-        while (true) {
-            try { done.await(); break; }
-            catch (InterruptedException e) { interrupted = true; }
-        }
-        if (interrupted) Thread.currentThread().interrupt();
     }
 
     @Override public void surfaceDestroyed(SurfaceHolder holder) {
@@ -434,7 +440,6 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
         closed = true;
         getHolder().removeCallback(this);
         unbind(true, true);
-        // The worker has acknowledged detachment and can no longer use handle.
         return new Retained(this);
     }
 
