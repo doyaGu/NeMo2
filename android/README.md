@@ -42,11 +42,11 @@ Gradle 的 sample 工程使用单独编译的 SDK 示例库。CLI 与 Gradle 默
 - 在界面线程创建 `NemoView.scene(activity, library, slot, onError)`。传入库名主体，由已打包的库导出 `NemoGetSceneAPI`。每个视图分配不同的存档键。无需恢复时省略 slot。
 - Activity 在 onResume 和 onPause 调用 `setForeground`，在 onDestroy 调用 `close`。`setPaused` 单独控制当前实例。参见 [SampleActivity](sample/src/main/java/org/nemo2/sample/SampleActivity.java)。
 - 同一进程共用 SDL 线程和插件注册表，各视图持有 CKContext、窗口及渲染上下文。Surface 重建时保留场景，重新创建窗口和渲染资源。回调在引擎线程运行，不能同步等待 UI 线程。不要在 detach 之后使用旧 CKRenderContext。
-- `NemoView.composition` 接收项目入口、资源根、可写目录和搜索路径。应用可用 `NemoGetProjectAPI` 在场景启动前处理自己项目的脚本。项目数据不提供可执行库。
+- `NemoView.composition` 接收项目入口、资源根、可写目录和搜索路径。应用可用 `NemoGetProjectAPI` 在场景启动前处理自己项目的脚本。项目数据不提供可执行库。 TT 的 LoadCMO 和 RestartCMO 在帧结束后交给 `setOnProjectRequested`。`ProjectActivity` 已接入，独立嵌入的宿主应注册此回调。
 - `ProjectActivity` 提供系统 ZIP 和目录选择器、导入与入口选择。限制解包后 2 GiB、32768 项、32 层路径。导入到新目录并通过应用校验后才切换当前版本。校验阶段失败保留旧版本，后续运行时加载错误不会自动回退。
 - VirtoolsLoader 内置，CK2_3D 加载 SDL_GPU 光栅器，其余动态模块来自 CMake 生成的同一清单。场景、项目和快照接口分别检查结构大小和版本。
 - 独立 Player 支持选择场景入口、对象列表、暂停、单帧、步入、步过、步出和局部值查看。启动时检查系统声明的 Vulkan 版本，创建失败时返回 SDL 错误。成功后 SDL 日志包含实际 GPU、着色器格式和深度格式。对象窗口显示视口、绘制图元、CK 处理耗时和行为计数。对象概览仍限制每类 128 项。
-- 在“调试”中打开“行为图”，从当前调试节点或顶层脚本开始查看。实心圆表示激活。点击子节点进入下一层，点击连线跳到目标节点。Δ 后面分别是当前和初始延迟。每页最多 32 行，可从当前节点设置执行次数断点。浏览中按需读取状态，暂停后查看可保持各页一致。尚未实现表达式断点和图形化连线编辑。
+- 在“Debug”中打开“Behavior graph”，从当前调试节点或顶层脚本开始查看。实心圆表示激活。点击子节点进入下一层，点击连线跳到目标节点。Δ 后面分别是当前和初始延迟。每页最多 32 行，可从当前节点设置执行次数断点。浏览中按需读取状态，暂停后查看可保持各页一致。尚未实现表达式断点和图形化连线编辑。
 - 仅模型的文件使用独立相机，按网格世界包围盒和窗口比例取景。拖动旋转，双指缩放，停止操作后不持续请求帧。此模式不执行脚本，隐藏暂停和调试按钮。没有三维网格时仍能查看对象。
 - 通用 Player 按导入来源 URI 和入口相对路径隔离存档。同一来源重新导入可继续使用原存档，改用另一目录或 ZIP 会分配独立存档。旧版已导入的项目仍沿用原位置。
 - 脚本工作目录从入口所在目录开始。数据库按工作目录区分同名文件，settings.ini 固定在入口存档目录。搜索目录和读写边界由 CKPathManager 管理。含父目录的相对存档引用必须先解析到导入树内的现有文件，再按其规范化相对路径映射至存档目录。
@@ -59,9 +59,9 @@ Gradle 的 sample 工程使用单独编译的 SDK 示例库。CLI 与 Gradle 默
 
 首次启动注册失败时，宿主保留诊断，调用 `CKShutdown` 和 `SDL_Quit` 释放本次启动的资源。下次打开可以重新启动。后续视图共享已注册的组件，单个项目打开失败不触发其他会话的重新注册。这里不提供运行时热替换，也无法撤销插件自行产生的外部副作用。
 
-在 Player 中选择“项目 → 已加载插件”，查看模块、组件序号、GUID、版本和行为总数。选择“项目 → 运行诊断”，查看当前会话最近的 CK 控制台信息和行为记录。资源搜索失败也会列出，某些脚本允许资源缺省。打开文件时缺少插件会报告入口名、类别和 GUID。
+在 Player 中选择“Project → Loaded plugins”，查看模块、组件序号、GUID、版本和行为总数。选择“Project → Diagnostics”，查看当前会话最近的 CK 控制台信息和行为记录。资源搜索失败也会列出，某些脚本允许资源缺省。打开文件时缺少插件会报告入口名、类别和 GUID。
 
-“项目 → 脚本设置”列出当前项目实际使用 TT_ReadRegistry 查询的单值设置，最多 128 项，保存在入口对应的私有 settings.ini。保留原有脚本的失败分支，缺失的值由项目使用者按项目约定填写。支持整数、浮点数、布尔值 0 或 1，以及不超过 255 字节的 UTF-8 字符串。保存后读回确认，可选择重新打开项目。重新打开会结束当前会话，数组存档不在编辑范围内。
+“Project → Script settings”列出当前项目实际使用 TT_ReadRegistry 查询的单值设置，最多 128 项，保存在入口对应的私有 settings.ini。保留原有脚本的失败分支，缺失的值由项目使用者按项目约定填写。支持整数、浮点数、布尔值 0 或 1，以及不超过 255 字节的 UTF-8 字符串。保存后读回确认，可选择重新打开项目。重新打开会结束当前会话，数组存档不在编辑范围内。
 
 ### 在 Android 上复测回滚
 
@@ -86,7 +86,7 @@ Android 光栅器在已有的后备分辨率上枚举 32 位和 RGB565 两种逻
 
 Android 宿主使用系统 AudioFocusRequest。第一次检测到 CK 播放才申请焦点，静音场景和模型预览不会主动申请。多个视图共享一次请求，短音效之间保留一秒。最后一个播放视图暂停、解绑、关闭或进入后台时立即释放。每个上下文只暂停自己的 SDL 逻辑设备，保留音频流、脚本暂停状态和监听器增益。焦点暂时丢失时静音，收到恢复通知再放音，场景继续推进。永久丢失或请求失败后，当前连续播放保持静音，下一次开始播放再尝试申请。
 
-应用可以用自己的 EditText 调用 `view.commitText(text)`，也可使用 `view.promptText("输入", "", 256, view::commitText)`。系统负责选词、编辑和取消。仅在运行中提交最终值，每次最多 4096 个 UTF-16 代码单元，不含空字符。当前 CKContext 广播 `OnTextInput`，参数 0 是 UTF-8 的 CKPGUID_STRING，由消息管理生命周期。使用常规消息等待机制接收，示例见 [Example.cpp](sample/Example.cpp)。不把输入法组合中的字符串发给脚本。只读取键盘扫描码的旧项目可选择 `view::typeLegacyText`，仅支持 A–Z、数字和空格。
+应用可以用自己的 EditText 调用 `view.commitText(text)`，也可使用 `view.promptText("Input", "", 256, view::commitText)`。系统负责选词、编辑和取消。仅在运行中提交最终值，每次最多 4096 个 UTF-16 代码单元，不含空字符。当前 CKContext 广播 `OnTextInput`，参数 0 是 UTF-8 的 CKPGUID_STRING，由消息管理生命周期。使用常规消息等待机制接收，示例见 [Example.cpp](sample/Example.cpp)。不把输入法组合中的字符串发给脚本。只读取键盘扫描码的旧项目可选择 `view::typeLegacyText`，仅支持 A–Z、数字和空格。
 
 ## Android 先保留实例，再按需恢复
 
@@ -94,7 +94,7 @@ Android 宿主使用系统 AudioFocusRequest。第一次检测到 CK 播放才�
 | --- | --- | --- |
 | Home、锁屏、切换应用，进程仍在 | 当前视图所持的原生 Session | 暂停和恢复调度，清理旧触点，保留原有 CKContext、IVP 世界和调试状态 |
 | Surface 被回收或调整尺寸 | 同一 Session | 销毁旧渲染上下文，在新窗口上重新创建。暂停的视图只重绘 |
-| 配置变化导致 Activity 重建 | Android 的非配置实例对象 | 旧视图同步解绑。新 Activity 接手同一个原生实例，重建控件和监听器 |
+| 配置变化导致 Activity 重建 | Android 的非配置实例对象 | 旧视图等本窗口操作结束，原生解绑和实例交接按顺序在引擎线程进行。新 Activity 接手同一个原生实例，重建控件和监听器 |
 | 系统回收进程后恢复任务 | Android 的 Bundle、应用存档和可选检查点 | 校验项目版本及入口，在新进程打开同一项目并恢复暂停标志。原生内存已失效 |
 
 独立宿主参见 [ProjectActivity](runtime/src/main/java/org/nemo2/android/ProjectActivity.java)。嵌入场景参见 [SampleActivity](sample/src/main/java/org/nemo2/sample/SampleActivity.java)。界面线程调用 `NemoView.retain()` 后，旧视图即失效。通过 `onRetainNonConfigurationInstance()` 返回交接对象，在新 Activity 的 onCreate 中读取并调用 `attach(activity, onError)`。交接对象只能消费一次，若放弃接管则调用 close。它不持有旧 Activity、Surface 或 UI 回调。普通返回、主动退出或关闭实例时调用 close。
@@ -117,12 +117,12 @@ CK2 提供 [CKRuntimeSnapshot](../Source/CK2/include/CKRuntimeSnapshot.h)。只�
 
 ## 复验
 
-在独立的测试设备上安装示例后运行以下命令。脚本会重启示例进程并按 Home 键，检查两个视图均绘制首帧、两个快照均已更新且新进程成功恢复。它不检查像素或声音。请另行拖动两个视图，分别暂停、解绑和重新绑定，确认另一视图继续转动。日志标签为 NeMo2 和 NeMo2.CK。
+在独立的测试设备上安装示例后运行以下命令。脚本会重启示例进程并按 Home 键，检查两个视图均绘制首帧、两个快照均已更新且新进程成功恢复。`--rebind-emulator` 检查暂停视图重绑后有画面且帧号不变，另一个视图继续运行。声音需单独验证。日志标签为 NeMo2 和 NeMo2.CK。
 
 ~~~powershell
 adb -s $serial install -r "$out/org.nemo2.sample-debug.apk"
 python android/tests/sample_smoke.py --serial $serial
-python android/tests/sample_smoke.py --serial $serial --text-emulator --rotate-emulator
+python android/tests/sample_smoke.py --serial $serial --text-emulator --rebind-emulator --rotate-emulator
 ~~~
 
 带有模拟器选项的测试仅用于独立模拟器。`--text-emulator` 点击示例标题并提交带中文和表情的相机名，再长按两个标题，从对象报告核对只有选中相机改名。`--rotate-emulator` 临时改变旋转锁定，确认两个原生会话都在新窗口中恢复，再还原旋转设置。验证系统回收时，先手动暂停左窗，回到桌面，用 `adb -s $serial shell am kill org.nemo2.sample` 结束后台进程，再从最近任务返回。应看到左窗处于暂停、右窗继续转动。
