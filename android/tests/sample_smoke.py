@@ -17,6 +17,8 @@ def main():
     parser.add_argument('--adb', default='adb')
     parser.add_argument('--text-emulator', action='store_true',
                         help='Commit a Unicode camera name and inspect both CK contexts')
+    parser.add_argument('--rebind-emulator', action='store_true',
+                        help='Rebind a paused view and check both frame counters')
     parser.add_argument('--rotate-emulator', action='store_true',
                         help='Also recreate the Activity using a temporary emulator rotation lock')
     args = parser.parse_args()
@@ -86,9 +88,9 @@ def main():
             rotation(*original.split())
             time.sleep(2)
 
-    def text_input():
+    def exercise_views():
         if not args.serial.startswith('emulator-'):
-            raise RuntimeError('Text test requires an emulator')
+            raise RuntimeError('View tests require an emulator')
 
         def tree():
             path = '/data/local/tmp/nemo-sample.xml'
@@ -106,6 +108,27 @@ def main():
         def title(label):
             return next((n for n in tree().iter('node') if n.get('text', '').strip().startswith(label + ' ')), None)
 
+        def frame(label):
+            press(title(label), True)
+            dialog = tree()
+            report = dialog.find(".//node[@resource-id='android:id/message']")
+            match = re.match(r'Frame (\d+)', report.get('text', '') if report is not None else '')
+            if not match:
+                raise RuntimeError('Missing frame counter for ' + label)
+            press(dialog.find(".//node[@resource-id='android:id/button1']"))
+            return int(match.group(1))
+
+        if args.rebind_emulator:
+            press(tree().find(".//node[@text='暂停']"))
+            a, b = frame('A'), frame('B')
+            press(tree().find(".//node[@text='解绑']"))
+            press(tree().find(".//node[@text='绑定']"))
+            if frame('A') != a or frame('B') <= b:
+                raise RuntimeError('Rebind advanced the paused view or stalled its peer')
+            press(tree().find(".//node[@text='继续']"))
+            print('Paused view rebound without advancing, peer continued rendering')
+        if not args.text_emulator:
+            return
         press(title('A'))
         # First launch of the system keyboard can move the dialog after
         # UIAutomator has already observed the initial button coordinates.
@@ -129,8 +152,8 @@ def main():
         print('Unicode text reached only the selected CK camera')
 
     first = launch(False)
-    if args.text_emulator:
-        text_input()
+    if args.text_emulator or args.rebind_emulator:
+        exercise_views()
     if args.rotate_emulator:
         rotate(first)
     previous = slots()

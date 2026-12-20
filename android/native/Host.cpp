@@ -278,6 +278,14 @@ struct Session {
             messages->SendMessageSingle(click, static_cast<CKBeObject *>(sprite));
     }
 
+    int Render() {
+        CKERROR result = render->Render();
+        if (result == CK_OK && SDL_GetBooleanProperty(SDL_GetWindowProperties(window),
+                                                       "CKRasterizer.SDL_gpu.redraw", false))
+            return 4;
+        return result;
+    }
+
     bool Play() {
         if (!active && !preview && context->Play() != CK_OK) return false;
         active = true;
@@ -632,7 +640,7 @@ extern "C" JNIEXPORT void NEMO(nativeSetAudible)(JNIEnv *, jclass, jlong handle,
 extern "C" JNIEXPORT jint NEMO(nativeRedraw)(JNIEnv *, jclass, jlong handle) {
     auto &session = *Get(handle);
     if (!session.attached || !session.render) return CKERR_INVALIDOPERATION;
-    return session.render->Render();
+    return session.Render();
 }
 
 extern "C" JNIEXPORT jbyteArray NEMO(nativeCapture)(JNIEnv *env, jclass, jlong handle) {
@@ -716,8 +724,8 @@ extern "C" JNIEXPORT jint NEMO(nativeFrame)(JNIEnv *, jclass, jlong handle) {
         }
 #endif
     }
-    int result = s.render->Render();
-    if (result != CK_OK) {
+    int result = s.Render();
+    if (result < CK_OK) {
         XString trace;
         s.diagnostics.Report(s.context, trace);
         __android_log_print(ANDROID_LOG_ERROR, "NeMo2", "Render failed %d\n%s", result, trace.CStr());

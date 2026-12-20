@@ -85,6 +85,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
     private boolean restored;
     private final AtomicReference<byte[]> pending = new AtomicReference<>();
     private final Choreographer.FrameCallback callback = this::frame;
+    private final Choreographer.FrameCallback repaint = ignored -> redraw();
 
     /**
      * Single-owner handoff across a configuration change. No View, Surface,
@@ -244,6 +245,10 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
     private boolean processFrame() {
         int result = nativeFrame(handle);
         if (result == 0) return true;
+        if (result == 4) {
+            if (paused || preview) retryRedraw();
+            return true;
+        }
         if (result == 2) {
             pauseAtBreakpoint();
         } else if (result == 1) {
@@ -262,6 +267,19 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
             } catch (IOException e) { fail(e.getMessage()); }
         } else fail("NeMo2 frame error " + result);
         return false;
+    }
+
+    private void retryRedraw() {
+        Choreographer clock = Choreographer.getInstance();
+        clock.removeFrameCallback(repaint);
+        clock.postFrameCallback(repaint);
+    }
+
+    private void redraw() {
+        if (closed || attached != generation || handle == 0 || (!paused && !preview)) return;
+        int result = nativeRedraw(handle);
+        if (result == 4) retryRedraw();
+        else if (result != 0) fail("Cannot repaint scene");
     }
 
     private void capture() {
@@ -368,10 +386,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
                 if (onContent != null) onContent.accept(kind);
             });
             restore();
-            if (paused && nativeRedraw(handle) != 0) {
-                fail("Cannot repaint paused scene");
-                return;
-            }
+            if (paused) redraw();
             schedule();
         });
     }
@@ -383,6 +398,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
         worker.post(() -> {
             try {
                 if (scheduled) Choreographer.getInstance().removeFrameCallback(callback);
+                Choreographer.getInstance().removeFrameCallback(repaint);
                 scheduled = false;
                 stopAudio();
                 clearInput();
