@@ -2,6 +2,13 @@
 option(NEMO_BUILD_STATIC "Build Virtools libraries and modules statically" OFF)
 option(NEMO_BUILD_TESTS "Build tests for selected engine modules" OFF)
 set(NEMO_TARGET_ARCH "" CACHE STRING "Optional target architecture label")
+set(NEMO_X87 "AUTO" CACHE STRING "Arithmetic mode for VxMath and IVP (AUTO preserves module settings)")
+set_property(CACHE NEMO_X87 PROPERTY STRINGS AUTO OFF SOFT HARD)
+string(TOUPPER "${NEMO_X87}" NEMO_X87)
+if (NOT NEMO_X87 MATCHES "^(AUTO|OFF|SOFT|HARD)$")
+    message(FATAL_ERROR "NEMO_X87 must be AUTO, OFF, SOFT or HARD")
+endif ()
+
 include(NeMo2Modules)
 nemo_configure_modules()
 nemo_set_cache_default(CKMANAGERS_TARGET_ARCH "${NEMO_TARGET_ARCH}" STRING "Manager target architecture")

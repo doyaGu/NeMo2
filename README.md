@@ -57,6 +57,12 @@ cmake --preset linux-x64-runtime "-DNEMO_MODULES=SdlInputManager;ParameterOperat
 See [module combinations](BUILD.md#module-combinations) for rendering, static
 builds, dependency handling and application-owned presets.
 
+Use `-DNEMO_X87=OFF` for native arithmetic or `-DNEMO_X87=SOFT` for portable
+x87 emulation in VxMath and IVP, including IVP transcendental functions.
+`HARD` selects the host x87 in IVP on 32-bit x86 and keeps VxMath's portable
+model. The default `AUTO` uses the individual module settings. Switching
+back to `AUTO` restores those settings without clearing the build directory.
+
 Add NeMo2 to a CMake project and link the module targets your application uses:
 
 ```cmake
