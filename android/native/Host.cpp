@@ -210,18 +210,20 @@ struct Session {
         if (!step && !breakpoint && !debug->InDebug) return context->Process();
         int depth = debug->InDebug ? debug->BehaviorStack.GetCount() : 0;
         if (!debug->InDebug) {
-            CKERROR start = context->ProcessDebugStart();
+            CKERROR start = context->ProcessDebugStartRealtime();
             if (start != CK_OK) return start;
         }
         int mode = step;
         step = 0;
         for (int i = 0; i < 250000; ++i) {
+            auto *previous = debug->CurrentBehavior;
             if (!context->ProcessDebugStep()) return context->ProcessDebugEnd();
             auto *node = debug->CurrentBehavior;
             if (!node || debug->CurrentBehaviorAction != CKDEBUG_BEHEXECUTE) continue;
             int current = debug->BehaviorStack.GetCount();
             bool stop = mode == 1 || (mode == 2 && current <= depth) || (mode == 3 && current < depth);
-            if (node->GetID() == breakpoint && ++hits == stopAt) stop = true;
+            // A graph resumes after each child. Count only entry into the graph.
+            if (node != previous && node->GetID() == breakpoint && ++hits == stopAt) stop = true;
             if (stop) return 2;
         }
         return CKERR_INVALIDOPERATION;
