@@ -278,6 +278,12 @@ struct Session {
             messages->SendMessageSingle(click, static_cast<CKBeObject *>(sprite));
     }
 
+    bool Play() {
+        if (!active && !preview && context->Play() != CK_OK) return false;
+        active = true;
+        return true;
+    }
+
     void Pause() {
         Cancel();
         if (context && active && !preview) context->Pause();
@@ -665,10 +671,7 @@ extern "C" JNIEXPORT jint NEMO(nativeFrame)(JNIEnv *, jclass, jlong handle) {
     if (!s.attached) return CKERR_INVALIDOPERATION;
     SDL_Event event;
     while (SDL_PollEvent(&event)) {} // CK managers have their own window-filtered watches.
-    if (!s.active) {
-        if (!s.preview && s.context->Play() != CK_OK) return CKERR_NOCURRENTLEVEL;
-        s.active = true;
-    }
+    if (!s.Play()) return CKERR_NOCURRENTLEVEL;
     Uint64 now = SDL_GetTicksNS();
     float seconds = s.lastTick ? float(now - s.lastTick) * 1.e-9f : 0;
     s.lastTick = now;
@@ -726,6 +729,7 @@ extern "C" JNIEXPORT void NEMO(nativeTouch)(JNIEnv *, jclass, jlong handle, jint
     auto &s = *Get(handle);
     if (!s.attached) return;
     if (action == 3) return s.Cancel();
+    if (!s.Play()) return;
     if (s.api && s.api->touch) {
         s.api->touch(s.scene, action, pointer, x, y);
         return;
@@ -1008,7 +1012,7 @@ extern "C" JNIEXPORT jboolean NEMO(nativeDebug)(JNIEnv *, jclass, jlong handle, 
 
 extern "C" JNIEXPORT void NEMO(nativeCommitText)(JNIEnv *env, jclass, jlong handle, jstring text) {
     auto &s = *Get(handle);
-    if (!s.attached || s.preview) return;
+    if (!s.attached || s.preview || !s.Play()) return;
     XString value = Utf8String(env, text);
     if (value.Empty() && env->GetStringLength(text)) return;
     auto *messages = s.context->GetMessageManager();
@@ -1025,7 +1029,8 @@ extern "C" JNIEXPORT void NEMO(nativeCommitText)(JNIEnv *env, jclass, jlong hand
 
 extern "C" JNIEXPORT void NEMO(nativeKey)(JNIEnv *, jclass, jlong handle, jint scancode, jboolean down) {
     auto &s = *Get(handle);
-    if (!s.attached || scancode <= 0 || scancode >= SDL_SCANCODE_COUNT) return;
+    // OnCKPlay clears queued input. Start the frame's session before posting its first key.
+    if (!s.attached || scancode <= 0 || scancode >= SDL_SCANCODE_COUNT || !s.Play()) return;
     SDL_Event event{};
     event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
     event.key.windowID = SDL_GetWindowID(s.window);
