@@ -54,6 +54,16 @@ public final class ProjectStoreTest {
         if (saveA.equals(ProjectStore.saves(root, b, new File(b, "main.cmo"))))
             throw new AssertionError("Unrelated projects shared saves");
         File again = store.install("content://provider/tree/A", directory, content -> {});
+        File current = new File(again, "main.cmo");
+        if (!current.equals(ProjectStore.transition(again, current, "")) ||
+            !current.equals(ProjectStore.transition(again, new File(again, "start.cmo"), current.getPath())))
+            throw new AssertionError("Restart or LoadCMO chose the wrong entry");
+        for (File invalid : new File[]{new File(root, "current"), new File(again, "missing.cmo"), again}) {
+            try {
+                ProjectStore.transition(again, current, invalid.getPath());
+                throw new AssertionError("Accepted invalid LoadCMO target");
+            } catch (IOException expected) {}
+        }
         if (!saveA.equals(ProjectStore.saves(root, store.current(), new File(again, "main.cmo"))) ||
                 saveA.equals(ProjectStore.saves(root, again, new File(again, "other/main.cmo"))))
             throw new AssertionError("Save identity must follow the source and entry");

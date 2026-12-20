@@ -62,6 +62,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
     public enum Content { SCENE, MODEL, NO_MESH }
     private Content content;
     private Consumer<Content> onContent;
+    private Consumer<File> onProject;
     private boolean preview;
     private final ScaleGestureDetector zoom;
     private static boolean fontsReady;
@@ -216,20 +217,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
             typingKey = ch == ' ' ? 44 : ch == '0' ? 39 : ch <= '9' ? 30 + ch - '1' : 4 + ch - 'A';
             nativeKey(handle, typingKey, true);
         }
-        int result = nativeFrame(handle);
-        if (result == 2) {
-            pauseAtBreakpoint();
-            return;
-        }
-        if (result == 1) {
-            release();
-            activity.runOnUiThread(() -> { if (!closed) error.accept("已退出项目"); });
-            return;
-        }
-        if (result != 0) {
-            fail("NeMo2 frame error " + result);
-            return;
-        }
+        if (!processFrame()) return;
         if (!preview && ready() && nativeWantsAudio(handle)) {
             lastAudio = SystemClock.elapsedRealtime();
             if (!playingAudio) {
@@ -251,6 +239,29 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
         }
         // Static previews only need another draw after an interaction or resize.
         if (!preview) schedule();
+    }
+
+    private boolean processFrame() {
+        int result = nativeFrame(handle);
+        if (result == 0) return true;
+        if (result == 2) {
+            pauseAtBreakpoint();
+        } else if (result == 1) {
+            release();
+            activity.runOnUiThread(() -> { if (!closed) error.accept("已退出项目"); });
+        } else if (result == 3 && paths.length >= 2) {
+            stopAudio();
+            nativePause(handle);
+            try {
+                File target = ProjectStore.transition(new File(paths[1]), new File(filename), nativeNextProject(handle));
+                activity.runOnUiThread(() -> {
+                    if (closed) return;
+                    if (onProject != null) onProject.accept(target);
+                    else error.accept("未设置项目切换处理器");
+                });
+            } catch (IOException e) { fail(e.getMessage()); }
+        } else fail("NeMo2 frame error " + result);
+        return false;
     }
 
     private void capture() {
@@ -628,6 +639,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
     }
 
     public void setOnBreakpoint(Runnable listener) { onBreakpoint = listener; }
+    public void setOnProjectRequested(Consumer<File> listener) { onProject = listener; }
 
     public static final class BehaviorPage {
         public final int node, parent, offset, total;
@@ -693,14 +705,9 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
         worker.post(() -> {
             if (closed || !paused || !foreground || handle == 0 || attached != generation) return;
             if (mode != Step.FRAME && !nativeDebug(handle, mode.ordinal(), 0, 0)) return;
-            int code = nativeFrame(handle);
-            if (code == 2) {
-                pauseAtBreakpoint();
-                return;
-            }
+            if (!processFrame()) return;
             nativePause(handle);
-            if (code != 0) fail("NeMo2 frame error " + code);
-            else ++frames;
+            ++frames;
         });
     }
 
@@ -741,6 +748,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
     private static native byte[] nativeCapture(long handle);
     private static native boolean nativeRestore(long handle, byte[] payload);
     private static native int nativeFrame(long handle);
+    private static native String nativeNextProject(long handle);
     private static native int nativeContent(long handle);
     private static native void nativeTouch(long handle, int action, int pointer, float x, float y);
     private static native void nativeKey(long handle, int scancode, boolean down);

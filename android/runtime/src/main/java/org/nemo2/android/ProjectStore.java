@@ -103,6 +103,14 @@ public final class ProjectStore {
         if (!file.delete() && file.exists()) file.deleteOnExit();
     }
 
+    static File transition(File content, File current, String resolved) throws IOException {
+        File target = resolved.isEmpty() ? current : new File(resolved);
+        target = target.getCanonicalFile();
+        if (!target.isFile() || !target.toPath().startsWith(content.getCanonicalFile().toPath()))
+            throw new IOException("无效的项目入口  " + target.getName());
+        return target;
+    }
+
     static File saves(File files, File root, File entry) {
         String version = root.getName();
         String relative = root.toPath().relativize(entry.toPath()).toString();

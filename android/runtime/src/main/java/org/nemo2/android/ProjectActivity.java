@@ -217,8 +217,12 @@ public abstract class ProjectActivity extends Activity {
     }
 
     protected final void restartProject() {
+        switchProject(activeEntry);
+    }
+
+    private void switchProject(File entry) {
         if (view == null) return;
-        File root = activeRoot, entry = activeEntry;
+        File root = activeRoot;
         closeScene();
         launch(root, entry);
     }
@@ -237,6 +241,7 @@ public abstract class ProjectActivity extends Activity {
             }
             activeRoot = root;
             activeEntry = file;
+            view.setOnProjectRequested(this::switchProject);
             stage.addView(view);
             controls(file);
             setContentView(stage);

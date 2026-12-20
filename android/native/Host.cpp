@@ -169,6 +169,7 @@ struct Session {
     CK_ID breakpoint = 0;
     int stopAt = 1, hits = 0;
     int step = 0;
+    XString nextProject;
 
 #ifdef NEMO_TT_INTERFACE
     struct Setting {
@@ -655,6 +656,10 @@ extern "C" JNIEXPORT jboolean NEMO(nativeRestore)(JNIEnv *env, jclass, jlong han
     return provider->restore(s.context, s.scene, payload.Begin());
 }
 
+extern "C" JNIEXPORT jstring NEMO(nativeNextProject)(JNIEnv *env, jclass, jlong handle) {
+    return JavaText(env, Get(handle)->nextProject.CStr());
+}
+
 extern "C" JNIEXPORT jint NEMO(nativeFrame)(JNIEnv *, jclass, jlong handle) {
     auto &s = *Get(handle);
     if (!s.attached) return CKERR_INVALIDOPERATION;
@@ -692,6 +697,18 @@ extern "C" JNIEXPORT jint NEMO(nativeFrame)(JNIEnv *, jclass, jlong handle) {
             while (tt->PollPlayerCommand(command)) {
                 if (command.type == TT_PLAYER_COMMAND_EXIT_TO_SYSTEM ||
                     command.type == TT_PLAYER_COMMAND_EXIT_TO_TITLE) return 1;
+                if (command.type == TT_PLAYER_COMMAND_CMO_RESTART) {
+                    s.nextProject = "";
+                    return 3;
+                }
+                if (command.type == TT_PLAYER_COMMAND_CMO_LOAD) {
+                    s.nextProject = command.text;
+                    if (s.context->GetPathManager()->ResolveFileName(s.nextProject, DATA_PATH_IDX) == CK_OK)
+                        return 3;
+                    s.context->OutputToConsoleEx((CKSTRING)"LoadCMO failed: %s", command.text.CStr());
+                } else {
+                    s.context->OutputToConsoleEx((CKSTRING)"Unsupported player command %d", command.type);
+                }
             }
         }
 #endif
