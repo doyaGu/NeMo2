@@ -122,7 +122,10 @@ CK2 提供 [CKRuntimeSnapshot](../Source/CK2/include/CKRuntimeSnapshot.h)。只�
 ~~~powershell
 adb -s $serial install -r "$out/org.nemo2.sample-debug.apk"
 python android/tests/sample_smoke.py --serial $serial
+python android/tests/sample_smoke.py --serial $serial --resume-cycles 20
 python android/tests/sample_smoke.py --serial $serial --text-emulator --rebind-emulator --rotate-emulator
 ~~~
+
+`--resume-cycles` 用 Home 将示例切到后台，再打开同一 Activity。每轮要求进程不变、两个视图在新 Surface 上取得图像并继续推进帧计数。测试期间保持设备解锁、方向不变。Android 在非阻塞取图时可能记录 `dequeueBuffer timed out`。图像暂不可用时让出渲染线程，下一帧重试。可用同一窗口的尺寸日志检查是否将暂时缺帧误判为尺寸变化。
 
 带有模拟器选项的测试仅用于独立模拟器。`--text-emulator` 点击示例标题并提交带中文和表情的相机名，再长按两个标题，从对象报告核对只有选中相机改名。`--rotate-emulator` 临时改变旋转锁定，确认两个原生会话都在新窗口中恢复，再还原旋转设置。验证系统回收时，先手动暂停左窗，回到桌面，用 `adb -s $serial shell am kill org.nemo2.sample` 结束后台进程，再从最近任务返回。应看到左窗处于暂停、右窗继续转动。

@@ -15,6 +15,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--serial', required=True)
     parser.add_argument('--adb', default='adb')
+    parser.add_argument('--resume-cycles', type=int, default=0,
+                        help='Check both surfaces after each Home and return cycle')
     parser.add_argument('--text-emulator', action='store_true',
                         help='Commit a Unicode camera name and inspect both CK contexts')
     parser.add_argument('--rebind-emulator', action='store_true',
@@ -22,6 +24,8 @@ def main():
     parser.add_argument('--rotate-emulator', action='store_true',
                         help='Also recreate the Activity using a temporary emulator rotation lock')
     args = parser.parse_args()
+    if args.resume_cycles < 0:
+        parser.error('--resume-cycles must be nonnegative')
 
     def adb(*options, check=True):
         return subprocess.run([args.adb, '-s', args.serial, *options], check=check, timeout=45,
@@ -45,6 +49,42 @@ def main():
                 break
             time.sleep(.5)
         raise RuntimeError('Two active scenes expected\n' + log.decode(errors='replace')[-1200:])
+
+    def resume_views(pid):
+        def frames():
+            log = adb('logcat', '-d', '--pid=' + pid, '-s', 'NeMo2:D', 'SDL/APP:I')
+            # A nonblocking acquire can miss a frame without resizing the window.
+            sizes = {}
+            for window, size in re.findall(rb'SDL_gpu swapchain: window=(\d+) drawable=(\d+x\d+)', log):
+                if sizes.get(window) == size:
+                    raise RuntimeError(f'Repeated drawable size on window {window.decode()}')
+                sizes[window] = size
+            windows = dict(re.findall(rb'Bound session (\d+) to window (\d+)', log))
+            if len(windows) != 2 or any(w not in sizes for w in windows.values()):
+                return {}
+            records = re.findall(rb'session=(-?\d+) surface=(\d+) frame=(\d+)', log)
+            return {session: (surface, int(frame)) for session, surface, frame in records}
+
+        before = frames()
+        if len(before) != 2:
+            raise RuntimeError('Expected two views before backgrounding')
+        for cycle in range(args.resume_cycles):
+            adb('shell', 'input', 'keyevent', 'HOME')
+            time.sleep(1)
+            adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.SampleActivity')
+            if adb('shell', 'pidof', '-s', PACKAGE).decode().strip() != pid:
+                raise RuntimeError('Sample process changed during resume')
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline:
+                after = frames()
+                if before.keys() == after.keys() and all(
+                        after[s][0] != surface and after[s][1] > frame for s, (surface, frame) in before.items()):
+                    before = after
+                    break
+                time.sleep(.5)
+            else:
+                raise RuntimeError(f'Views did not resume on cycle {cycle + 1}: {before} -> {after}')
+        print('Both views resumed on new surfaces', args.resume_cycles, 'times')
 
     def slots():
         return [adb('exec-out', 'run-as', PACKAGE, 'cat', 'files/checkpoints/nemo_example/orbit-' + i,
@@ -166,6 +206,8 @@ def main():
         print('Unicode text reached only the selected CK camera')
 
     first = launch(False)
+    if args.resume_cycles:
+        resume_views(first)
     if args.text_emulator or args.rebind_emulator:
         exercise_views()
     if args.rotate_emulator:
