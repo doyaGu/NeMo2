@@ -1,6 +1,7 @@
 #include <jni.h>
 #include "CKAll.h"
 #include "PluginCheck.h"
+#include <cstdio>
 
 namespace {
 CKGUID readerGuid;
@@ -10,6 +11,41 @@ CKPluginInfo *ConflictingComponent(int) {
     info.m_Type = CKPLUGIN_EXTENSION_DLL;
     info.m_GUID = readerGuid;
     return &info;
+}
+
+const char *CheckPaths(CKContext *context) {
+    auto *paths = context->GetPathManager();
+    XString temp = paths->GetVirtoolsTemporaryFolder();
+    if (temp.Empty()) return "No CK2 temporary directory";
+    XString content = temp, saves = temp;
+    content << "/project";
+    saves << "/saves";
+    if (!VxMakeDirectory(content.CStr()) || !VxMakeDirectory(saves.CStr())) return "Cannot create test roots";
+    paths->SetProjectRoots(content.CStr(), saves.CStr());
+    XString database[2];
+    const char *directories[] = {"A", "B"};
+    for (int i = 0; i < 2; ++i) {
+        XString dir = content;
+        dir << "/" << directories[i];
+        if (!VxMakeDirectory(dir.CStr()) || !paths->ChangeProjectDirectory(dir.CStr()) ||
+            !paths->ResolveSavePath("data.tdb", database[i])) return "Database path failed";
+    }
+    if (database[0] == database[1]) return "Working directories shared a database";
+    XString cmo = content;
+    cmo << "/A/scene.cmo";
+    context->SetLastCmoLoaded(cmo.Str());
+    const char *resources[][2] = {{"project/A/local.wav", "local.wav"}, {"embedded.wav", "embedded.wav"}};
+    for (const auto &resource : resources) {
+        XString file = temp;
+        file << "/" << resource[0];
+        FILE *out = fopen(file.CStr(), "wb");
+        if (!out) return "Cannot create resource";
+        fclose(out);
+        XString relative = resource[1];
+        if (paths->ResolveFileName(relative, SOUND_PATH_IDX) != CK_OK || relative != file)
+            return "CMO or temporary resource not found";
+    }
+    return nullptr;
 }
 
 const char *CheckStartup(bool conflict) {
@@ -26,6 +62,12 @@ const char *CheckStartup(bool conflict) {
         if (manager->RegisterStaticPlugin((CKSTRING)"Conflict", nullptr, ConflictingComponent) != CK_OK)
             return "Unable to set up conflicting component";
         if (CheckPluginRegistry(manager)) return "Duplicate component was accepted";
+    } else {
+        CKContext *context = nullptr;
+        if (CKCreateContext(&context, nullptr, 0, 0) != CK_OK) return "Cannot create path test context";
+        const char *failure = CheckPaths(context);
+        CKCloseContext(context);
+        return failure;
     }
     return nullptr;
 }

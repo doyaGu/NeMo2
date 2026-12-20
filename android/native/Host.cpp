@@ -440,6 +440,7 @@ struct Session {
 
     bool Attach(int width, int height, const char *module, XString &filename, JNIEnv *env, jobjectArray paths) {
         const bool initial = !context;
+        XString saves;
         if (initial) {
             if (CKCreateContext(&context, window, 0, 0) != CK_OK || !context)
                 return SDL_SetError("CKCreateContext failed");
@@ -450,7 +451,6 @@ struct Session {
             if (audio) audio->SetHostAudible(false);
 #endif
             context->GetTimeManager()->ChangeLimitOptions(CK_FRAMERATE_FREE);
-            XString saves;
             for (jsize i = 0; i < env->GetArrayLength(paths); ++i) {
                 jstring entry = (jstring)env->GetObjectArrayElement(paths, i);
                 XString path = Utf8String(env, entry);
@@ -496,7 +496,7 @@ struct Session {
         if (initial && !api && !preview) {
             if (auto *tt = InterfaceManager::GetManager(context)) {
                 XString registry;
-                if (context->GetPathManager()->ResolveSavePath("settings.ini", registry))
+                if (!saves.Empty() && VxMakePath(registry, saves.CStr(), "settings.ini"))
                     tt->SetRegistryFile(registry.CStr());
                 if (!library && tt->GetRegistryFile()) tt->SetRegistryObserver(ObserveSetting, this);
                 if (!tt->GetGameInfo()) {
