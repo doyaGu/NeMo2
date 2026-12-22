@@ -34,6 +34,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.IntUnaryOperator;
+import java.util.function.Supplier;
 
 /** Construct and control on the UI thread. Close from Activity.onDestroy. */
 public final class NemoView extends SurfaceView implements SurfaceHolder.Callback, AutoCloseable {
@@ -205,8 +206,12 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
         worker.post(() -> owners.add(this));
     }
 
+    private boolean hasSurface() {
+        return handle != 0 && attached == generation;
+    }
+
     private boolean ready() {
-        return !closed && foreground && !paused && attached == generation && handle != 0;
+        return !closed && foreground && !paused && hasSurface();
     }
 
     private void schedule() {
@@ -266,7 +271,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
     private boolean processFrame() {
         int result;
         synchronized (surfaceUse) {
-            if (closed || attached != generation || handle == 0) return false;
+            if (closed || !hasSurface()) return false;
             result = nativeFrame(handle);
         }
         if (result == 0) return true;
@@ -303,7 +308,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
     private void redraw() {
         int result;
         synchronized (surfaceUse) {
-            if (closed || attached != generation || handle == 0 || (!paused && !preview)) return;
+            if (closed || !hasSurface() || (!paused && !preview)) return;
             result = nativeRedraw(handle);
         }
         if (result == 4) retryRedraw();
@@ -424,7 +429,11 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
     }
 
     private void unbind(boolean finish, boolean retain) {
-        if (finish && editor != null) editor.dismiss();
+        if (finish) {
+            closed = true;
+            getHolder().removeCallback(this);
+            if (editor != null) editor.dismiss();
+        }
         // Wait only for this Surface's current use. No queued frame can pass
         // the generation check once Android takes the Surface back.
         synchronized (surfaceUse) { ++generation; }
@@ -451,8 +460,6 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
     /** Release the old window and transfer the whole paused native world. */
     public Retained retain() {
         if (closed) throw new IllegalStateException("View already closed");
-        closed = true;
-        getHolder().removeCallback(this);
         unbind(true, true);
         return new Retained(this);
     }
@@ -460,10 +467,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
     public boolean isPaused() { return paused; }
 
     @Override public void close() {
-        if (closed) return;
-        closed = true;
-        getHolder().removeCallback(this);
-        unbind(true, false);
+        if (!closed) unbind(true, false);
     }
 
     public void setForeground(boolean value) {
@@ -641,26 +645,23 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
         return true;
     }
 
-    public void inspect(Consumer<String> result) {
+    private <T> void runOnEngine(Supplier<T> task, Consumer<T> result) {
         worker.post(() -> {
-            String text = handle != 0 && attached == generation
-                    ? "Frame " + frames + "     " + nativeInspect(handle) : "No scene";
-            activity.runOnUiThread(() -> { if (!closed) result.accept(text); });
+            T value = task.get();
+            activity.runOnUiThread(() -> { if (!closed) result.accept(value); });
         });
+    }
+
+    public void inspect(Consumer<String> result) {
+        runOnEngine(() -> hasSurface() ? "Frame " + frames + "     " + nativeInspect(handle) : "No scene", result);
     }
 
     public void inspectPlugins(Consumer<String> result) {
-        worker.post(() -> {
-            String text = handle == 0 ? "" : nativePlugins();
-            activity.runOnUiThread(() -> { if (!closed) result.accept(text); });
-        });
+        runOnEngine(() -> handle == 0 ? "" : nativePlugins(), result);
     }
 
     public void inspectDiagnostics(Consumer<String> result) {
-        worker.post(() -> {
-            String text = handle == 0 ? "" : nativeDiagnostics(handle);
-            activity.runOnUiThread(() -> { if (!closed) result.accept(text); });
-        });
+        runOnEngine(() -> handle == 0 ? "" : nativeDiagnostics(handle), result);
     }
 
     /** A scalar setting requested by this composition. Null denotes a failed read. */
@@ -680,21 +681,18 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
     }
 
     public void inspectSettings(Consumer<ProjectSetting[]> result) {
-        worker.post(() -> {
-            String[] fields = handle != 0 && attached == generation ? nativeSettings(handle) : null;
+        runOnEngine(() -> {
+            String[] fields = hasSurface() ? nativeSettings(handle) : null;
             ProjectSetting[] values = new ProjectSetting[fields == null ? 0 : fields.length / 4];
             for (int i = 0; i < values.length; ++i) values[i] = new ProjectSetting(this, fields, i);
-            activity.runOnUiThread(() -> { if (!closed) result.accept(values); });
-        });
+            return values;
+        }, result);
     }
 
     public void writeSetting(ProjectSetting setting, String text, Consumer<Boolean> result) {
         int token = generation;
-        worker.post(() -> {
-            boolean ok = !closed && handle != 0 && token == attached && setting.owner == this &&
-                    text.length() <= 255 && text.indexOf(0) < 0 && nativeWriteSetting(handle, setting.index, text);
-            activity.runOnUiThread(() -> { if (!closed) result.accept(ok); });
-        });
+        runOnEngine(() -> !closed && handle != 0 && token == attached && setting.owner == this &&
+                text.length() <= 255 && text.indexOf(0) < 0 && nativeWriteSetting(handle, setting.index, text), result);
     }
 
     public void setOnContentReady(Consumer<Content> listener) {
@@ -729,13 +727,11 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
     /** Read one page of child nodes and outgoing links. Zero lists top-level
      * scripts, -1 selects the current debug node. A stale ID returns null. */
     public void inspectBehavior(int id, int offset, Consumer<BehaviorPage> result) {
-        worker.post(() -> {
+        runOnEngine(() -> {
             int[] navigation = new int[3 + 32];
-            String[] labels = handle != 0 && attached == generation
-                    ? nativeGraph(handle, id, offset, navigation) : null;
-            BehaviorPage page = labels == null ? null : new BehaviorPage(offset, labels, navigation);
-            activity.runOnUiThread(() -> { if (!closed) result.accept(page); });
-        });
+            String[] labels = hasSurface() ? nativeGraph(handle, id, offset, navigation) : null;
+            return labels == null ? null : new BehaviorPage(offset, labels, navigation);
+        }, result);
     }
 
     private void pauseAtBreakpoint() {
@@ -751,11 +747,8 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
 
     /** Use zero to clear. The condition counts visits to the specified node. */
     public void setBreakpoint(int object, int visit, Consumer<Boolean> result) {
-        worker.post(() -> {
-            boolean ok = handle != 0 && attached == generation && object >= 0 && visit > 0 &&
-                         nativeDebug(handle, 0, object, visit);
-            activity.runOnUiThread(() -> { if (!closed) result.accept(ok); });
-        });
+        runOnEngine(() -> hasSurface() && object >= 0 && visit > 0 &&
+                nativeDebug(handle, 0, object, visit), result);
     }
 
     public enum Step { FRAME, INTO, OVER, OUT }
@@ -767,7 +760,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
     public void step(Step mode) {
         if (!paused) return;
         worker.post(() -> {
-            if (closed || !paused || !foreground || handle == 0 || attached != generation) return;
+            if (closed || !paused || !foreground || !hasSurface()) return;
             if (mode != Step.FRAME && !nativeDebug(handle, mode.ordinal(), 0, 0)) return;
             if (!processFrame()) return;
             nativePause(handle);
