@@ -33,15 +33,20 @@ int users = 0;
 unsigned int nextSession = 0;
 
 // CK paths and text use UTF-8, whereas JNI's *UTF functions use modified UTF-8.
-XString Utf8String(JNIEnv *env, jstring input) {
+bool ReadJavaText(JNIEnv *env, jstring input, XString &result) {
+    const jsize length = env->GetStringLength(input);
+    if (!length) {
+        result.Clear();
+        return true;
+    }
     const jchar *chars = env->GetStringChars(input, nullptr);
-    if (!chars) return XString();
+    if (!chars) return false;
     char *utf8 = SDL_iconv_string("UTF-8", "UTF-16LE", reinterpret_cast<const char *>(chars),
-                                  env->GetStringLength(input) * sizeof(jchar));
+                                  length * sizeof(jchar));
     env->ReleaseStringChars(input, chars);
-    XString result(utf8 ? utf8 : "");
+    result = utf8;
     SDL_free(utf8);
-    return result;
+    return !result.Empty();
 }
 
 jstring JavaText(JNIEnv *env, const char *text) {
@@ -58,6 +63,13 @@ jstring JavaText(JNIEnv *env, const char *text) {
         result[count++] = jchar(point);
     }
     return env->NewString(result.Begin(), count);
+}
+
+void SetJavaText(JNIEnv *env, jobjectArray strings, jsize index, const char *text) {
+    if (!text) return;
+    jstring value = JavaText(env, text);
+    env->SetObjectArrayElement(strings, index, value);
+    env->DeleteLocalRef(value);
 }
 
 struct Diagnostics {
@@ -480,11 +492,13 @@ struct Session {
             if (audio) audio->SetHostAudible(false);
 #endif
             context->GetTimeManager()->ChangeLimitOptions(CK_FRAMERATE_FREE);
-            for (jsize i = 0; i < env->GetArrayLength(paths); ++i) {
+            const jsize count = env->GetArrayLength(paths);
+            for (jsize i = 0; i < count; ++i) {
                 jstring entry = (jstring)env->GetObjectArrayElement(paths, i);
-                XString path = Utf8String(env, entry);
+                XString path;
+                const bool valid = ReadJavaText(env, entry, path);
                 env->DeleteLocalRef(entry);
-                if (path.Empty()) return SDL_SetError("Invalid project path");
+                if (!valid || path.Empty()) return SDL_SetError("Invalid project path");
                 if (i == 0) {
                     saves = path;
                     continue;
@@ -614,14 +628,12 @@ extern "C" JNIEXPORT jstring NEMO(nativeAttach)(JNIEnv *env, jclass, jlong handl
     if (!native) return env->NewStringUTF("Surface unavailable");
     bool ok = session->CreateWindow(native, width, height);
     ANativeWindow_release(native);
-    if (ok) {
-        const char *lib = env->GetStringUTFChars(module, nullptr);
-        XString filename = Utf8String(env, file);
-        if (filename.Empty() && env->GetStringLength(file)) {
-            ok = SDL_SetError("Invalid entry filename");
-        } else ok = session->Attach(width, height, lib, filename, env, paths);
-        env->ReleaseStringUTFChars(module, lib);
+    XString library, filename;
+    if (ok && !session->context) {
+        if (!ReadJavaText(env, module, library)) ok = SDL_SetError("Invalid library name");
+        else if (!ReadJavaText(env, file, filename)) ok = SDL_SetError("Invalid entry filename");
     }
+    if (ok) ok = session->Attach(width, height, library.CStr(), filename, env, paths);
     if (ok) {
         __android_log_print(ANDROID_LOG_DEBUG, "NeMo2", "Bound session %u to window %u",
                             session->serial, SDL_GetWindowID(session->window));
@@ -818,12 +830,7 @@ extern "C" JNIEXPORT jobjectArray NEMO(nativeSettings)(JNIEnv *env, jclass, jlon
         config.OpenSection(item.section.CStr(), VxConfig::READ);
         bool found = !item.missing && config.ReadStringEntry(item.key.CStr(), value, sizeof(value));
         const char *fields[] = {item.section.CStr(), item.key.CStr(), item.Kind(), found ? value : nullptr};
-        for (int j = 0; j < 4; ++j) {
-            if (!fields[j]) continue;
-            auto text = JavaText(env, fields[j]);
-            env->SetObjectArrayElement(values, i * 4 + j, text);
-            env->DeleteLocalRef(text);
-        }
+        for (int j = 0; j < 4; ++j) SetJavaText(env, values, i * 4 + j, fields[j]);
     }
     return values;
 #else
@@ -839,9 +846,9 @@ extern "C" JNIEXPORT jboolean NEMO(nativeWriteSetting)(JNIEnv *env, jclass, jlon
     if (!path || index < 0 || index >= session.settings.Size()) return false;
     auto &item = session.settings[index];
     VxConfig config(VXCONFIG_ROOT_LOCAL_MACHINE, "", path);
-    XString text = Utf8String(env, input);
-    if (text.Length() > 255 || (text.Empty() && env->GetStringLength(input))) return false;
-    const char *value = text.Empty() ? "" : text.CStr();
+    XString text;
+    if (!ReadJavaText(env, input, text) || text.Length() > 255) return false;
+    const char *value = text.CStr();
     const char *key = item.key.CStr();
     const char *section = item.section.CStr();
     char *end = nullptr;
@@ -990,15 +997,10 @@ extern "C" JNIEXPORT jobjectArray NEMO(nativeGraph)(JNIEnv *env, jclass, jlong h
     jint nav[35] = {id, node && node->GetParent() ? int(node->GetParent()->GetID()) : 0, total};
     auto labels = env->NewObjectArray(rows + 1, env->FindClass("java/lang/String"), nullptr);
     if (!labels) return nullptr;
-    auto label = [&](int index, const XString &value) {
-        auto str = JavaText(env, value.Empty() ? "-" : value.CStr());
-        env->SetObjectArrayElement(labels, index, str);
-        env->DeleteLocalRef(str);
-    };
     XString title;
     if (node) title << "#" << id << "  " << (node->GetName() ? node->GetName() : "-");
     else title << "Scripts";
-    label(0, title);
+    SetJavaText(env, labels, 0, title.CStr());
     for (int row = 0; row < rows; ++row) {
         int index = offset + row;
         XString line;
@@ -1020,7 +1022,7 @@ extern "C" JNIEXPORT jobjectArray NEMO(nativeGraph)(JNIEnv *env, jclass, jlong h
                      << "    Δ " << link->GetActivationDelay() << "/" << link->GetInitialActivationDelay();
             }
         }
-        label(row + 1, line);
+        SetJavaText(env, labels, row + 1, line.Empty() ? "-" : line.CStr());
     }
     env->SetIntArrayRegion(navigation, 0, 35, nav);
     return labels;
@@ -1042,14 +1044,13 @@ extern "C" JNIEXPORT jboolean NEMO(nativeDebug)(JNIEnv *, jclass, jlong handle, 
 extern "C" JNIEXPORT void NEMO(nativeCommitText)(JNIEnv *env, jclass, jlong handle, jstring text) {
     auto &s = *Get(handle);
     if (!s.attached || s.preview || !s.Play()) return;
-    XString value = Utf8String(env, text);
-    if (value.Empty() && env->GetStringLength(text)) return;
+    XString value;
+    if (!ReadJavaText(env, text, value)) return;
     auto *messages = s.context->GetMessageManager();
     auto type = messages->AddMessageType((CKSTRING)"OnTextInput");
     auto *parameter = s.context->CreateCKParameterLocal(nullptr, CKPGUID_STRING, TRUE);
     if (!parameter) return;
-    const char *bytes = value.Empty() ? "" : value.CStr();
-    if (parameter->SetValue(bytes, value.Length() + 1) == CK_OK) {
+    if (parameter->SetValue(value.CStr(), value.Length() + 1) == CK_OK) {
         auto *message = messages->SendMessageBroadcast(type);
         if (message && message->AddParameter(parameter, TRUE) == CK_OK) return;
     }
