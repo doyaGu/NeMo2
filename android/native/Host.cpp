@@ -171,6 +171,8 @@ struct Session {
     const NemoCheckpoint *checkpoint = nullptr;
     void *scene = nullptr;
     CK_ID camera = 0;
+    static constexpr CKDWORD AspectFlags = CK_RENDER_USECAMERARATIO | CK_RENDER_ADJUSTFOV | CK_RENDER_FIT2DTOCAMERA;
+    CKDWORD aspect = CK_RENDER_USECAMERARATIO;
     VxColor background;
     CK_ID backgroundTexture = 0;
     bool attached = false;
@@ -321,6 +323,7 @@ struct Session {
             if (attached && api && api->detach) api->detach(context, render, scene);
             if (auto *cam = render->GetAttachedCamera()) camera = cam->GetID();
             if (attached && !api) {
+                aspect = render->GetCurrentRenderOptions() & AspectFlags;
                 if (auto *material = render->GetBackgroundMaterial()) {
                     background = material->GetDiffuse();
                     auto *texture = material->GetTexture();
@@ -568,6 +571,8 @@ struct Session {
         level->AddRenderContext(render, TRUE);
         // Adding the context reapplies scene defaults, even after scripts changed the background.
         if (!initial && !api) {
+            if (aspect & (CK_RENDER_ADJUSTFOV | CK_RENDER_FIT2DTOCAMERA))
+                render->ChangeCurrentRenderOptions(aspect, AspectFlags & ~aspect);
             if (auto *material = render->GetBackgroundMaterial()) {
                 material->SetDiffuse(background);
                 material->SetTexture0(CKTexture::Cast(context->GetObject(backgroundTexture)));
