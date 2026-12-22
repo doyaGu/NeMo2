@@ -9,7 +9,7 @@ import android.provider.DocumentsContract.Document;
 import java.io.IOException;
 import java.io.InputStream;
 
-final class DocumentSource {
+final class DocumentSource implements ProjectStore.Source {
     private final ContentResolver resolver;
     private final Uri uri;
 
@@ -24,7 +24,7 @@ final class DocumentSource {
         return stream;
     }
 
-    void copy(ProjectStore.Writer writer) throws IOException {
+    @Override public void copy(ProjectStore.Writer writer) throws IOException {
         if (DocumentsContract.isTreeUri(uri)) {
             directory(writer, DocumentsContract.getTreeDocumentId(uri), "");
         } else {

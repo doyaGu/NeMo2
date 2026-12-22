@@ -180,10 +180,12 @@ public abstract class ProjectActivity extends Activity {
         setContentView(status);
         pending = imports.submit(() -> {
             try {
-                File project = store.install(uri.toString(), new DocumentSource(getContentResolver(), uri)::copy, root -> {
-                    if (entries(root).isEmpty()) throw new IOException("No playable project found");
+                ArrayList<File> files = new ArrayList<>();
+                File project = store.install(uri.toString(), new DocumentSource(getContentResolver(), uri), root -> {
+                    files.addAll(entries(root));
+                    if (files.isEmpty()) throw new IOException("No playable project found");
                 });
-                runOnUiThread(() -> { if (token == request) select(project); });
+                showEntries(token, project, files);
             } catch (IOException | RuntimeException failure) {
                 runOnUiThread(() -> { if (token == request) home("Import failed · " + failure.getMessage()); });
             }
@@ -196,18 +198,25 @@ public abstract class ProjectActivity extends Activity {
             try {
                 ArrayList<File> files = entries(root);
                 if (files.isEmpty()) throw new IOException("No entry found");
-                files.sort((a, b) -> a.getPath().compareToIgnoreCase(b.getPath()));
-                String[] names = new String[files.size()];
-                for (int i = 0; i < files.size(); ++i) names[i] = files.get(i).getPath().substring(root.getPath().length() + 1);
-                runOnUiThread(() -> {
-                    if (token != request) return;
-                    if (files.size() == 1) launch(root, files.get(0));
-                    else new AlertDialog.Builder(this).setTitle("Select an entry").setItems(names,
-                            (dialog, index) -> launch(root, files.get(index))).setOnCancelListener(d -> home(null)).show();
-                });
+                showEntries(token, root, files);
             } catch (IOException error) {
                 runOnUiThread(() -> { if (token == request) home(error.getMessage()); });
             }
+        });
+    }
+
+    private void showEntries(long token, File root, ArrayList<File> files) {
+        if (files.size() == 1) {
+            runOnUiThread(() -> { if (token == request) launch(root, files.get(0)); });
+            return;
+        }
+        files.sort((a, b) -> a.getPath().compareToIgnoreCase(b.getPath()));
+        String[] names = new String[files.size()];
+        for (int i = 0; i < files.size(); ++i) names[i] = files.get(i).getPath().substring(root.getPath().length() + 1);
+        runOnUiThread(() -> {
+            if (token != request) return;
+            new AlertDialog.Builder(this).setTitle("Select an entry").setItems(names,
+                    (dialog, index) -> launch(root, files.get(index))).setOnCancelListener(d -> home(null)).show();
         });
     }
 

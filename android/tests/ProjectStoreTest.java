@@ -2,6 +2,7 @@ package org.nemo2.android;
 
 import java.io.*;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -51,9 +52,13 @@ public final class ProjectStoreTest {
         reject(store, ProjectStore.zip(new ByteArrayInputStream(archive("entry.cmo", "a", "b", "c"))), first);
         reject(store, w -> { w.file("entry.cmo", new ByteArrayInputStream(PAYLOAD)); throw new IOException("disk full"); }, first);
         reject(store, w -> { throw new InterruptedIOException(); }, first);
+        ArrayList<File> entries = new ArrayList<>();
         File next = store.install(ProjectStore.zip(new ByteArrayInputStream(archive("entry.cmo", "data/café.nmo"))),
-                content -> ProjectStore.child(content, "entry.cmo"));
+                content -> ProjectStore.collect(content, entries, ".cmo", ".nmo"));
         if (!next.equals(store.current()) || first.exists()) throw new AssertionError("Uncommitted version");
+        if (entries.size() != 2 || !entries.contains(new File(next, "entry.cmo")) ||
+                !entries.contains(new File(next, "data/café.nmo")) || !entries.stream().allMatch(File::isFile))
+            throw new AssertionError("Validated entries must remain usable after publication");
         ProjectStore.Source directory = w -> w.file("main.cmo", new ByteArrayInputStream(PAYLOAD));
         File a = store.install("content://provider/tree/A", directory, content -> {});
         File saveA = ProjectStore.saves(root, a, new File(a, "main.cmo"));
