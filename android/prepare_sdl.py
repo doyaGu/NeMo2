@@ -39,15 +39,13 @@ def patch_window(source):
         SDL_SetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, native);
         return true;
     }""")
+    # Only the Activity window owns Android_Window. Keep SDL's native window
+    # cleanup inside the mutex for both Activity and embedded windows.
     return replace_once(source, """    if (window == Android_Window) {
-        Android_Window = NULL;""", """    // NeMo2 Android: embedded windows do not own the Activity.
-    if (window != Android_Window && window->internal) {
-        ANativeWindow_release(window->internal->native_window);
-        SDL_free(window->internal);
-        window->internal = NULL;
-    }
-    if (window == Android_Window) {
-        Android_Window = NULL;""")
+        Android_Window = NULL;""", """    {
+        if (window == Android_Window) {
+            Android_Window = NULL;
+        }""")
 
 
 def patch_acquire(source):
