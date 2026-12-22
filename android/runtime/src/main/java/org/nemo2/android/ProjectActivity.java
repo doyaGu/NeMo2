@@ -51,6 +51,7 @@ public abstract class ProjectActivity extends Activity {
     protected String projectLibrary() { return ""; }
     protected File contentRoot(File root, File entry) { return root; }
     protected abstract ArrayList<File> entries(File root) throws IOException;
+    protected boolean openOnStart() { return false; }
     protected void homeOptions(LinearLayout panel) {}
     protected FrameLayout createStage() { return new FrameLayout(this); }
     protected void controls(File file) {}
@@ -73,7 +74,8 @@ public abstract class ProjectActivity extends Activity {
             recover(state.getString(PROJECT), state.getString(ENTRY), state.getBoolean(PAUSED));
             return;
         }
-        home(null);
+        if (state == null && openOnStart()) home(null, true);
+        else home(null);
     }
 
     @Override public Object onRetainNonConfigurationInstance() {
@@ -153,26 +155,40 @@ public abstract class ProjectActivity extends Activity {
     }
 
     protected void home(String message) {
+        home(message, false);
+    }
+
+    private void home(String message, boolean autoOpen) {
         ++request;
         closeScene();
+        Runnable open = null;
+        try {
+            File active = store.current();
+            if (autoOpen && active != null) {
+                select(active);
+                return;
+            }
+            if (active != null) open = () -> select(active);
+        } catch (IOException error) { message = error.getMessage(); }
+        setContentView(createHome(open, () -> browse(ZIP), () -> browse(TREE), message));
+    }
+
+    protected View createHome(Runnable open, Runnable zip, Runnable folder, String message) {
         LinearLayout panel = new LinearLayout(this);
         panel.setGravity(Gravity.CENTER);
         panel.setBackgroundColor(0xff0d1725);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.addView(label(title(), 30, Color.WHITE));
         panel.addView(label(description(), 15, 0xffb1ccda));
-        try {
-            File active = store.current();
-            if (active != null) panel.addView(button("Open imported project", () -> select(active)), dp(270), dp(54));
-        } catch (IOException error) { message = error.getMessage(); }
+        if (open != null) panel.addView(button("Open imported project", open), dp(270), dp(54));
         LinearLayout buttons = new LinearLayout(this);
         buttons.setGravity(Gravity.CENTER);
-        buttons.addView(button("Choose ZIP", () -> browse(ZIP)), dp(135), dp(54));
-        buttons.addView(button("Choose folder", () -> browse(TREE)), dp(135), dp(54));
+        buttons.addView(button("Choose ZIP", zip), dp(135), dp(54));
+        buttons.addView(button("Choose folder", folder), dp(135), dp(54));
         panel.addView(buttons);
         homeOptions(panel);
         if (message != null) panel.addView(label(message, 14, 0xffffbd81));
-        setContentView(panel);
+        return panel;
     }
 
     private void browse(int type) {
