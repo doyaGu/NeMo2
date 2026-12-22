@@ -17,7 +17,7 @@ import prepare_sdl
 ROOT = Path(__file__).resolve().parent
 SRC = ROOT.parent / 'Source'
 ABI = 'arm64-v8a'
-NDK = '28.0.12674087'
+NDK = os.environ.get('NEMO_ANDROID_NDK_VERSION', '28.0.12674087')
 API = 29
 MODULES = 'CKSdlGpuRasterizer;SdlInputManager;SdlSoundManager;ParameterOperations;VirtoolsLoader;ImageReader;WavReader;AVIReader;3DTrans;BuildingBlocksAddons1;Cameras;Characters;Collision;Controllers;Grids;Interface;Lights;Logics;Materials;MeshModifiers;Narratives;Sounds;Visuals;WorldEnvironment;physics_RT;TT_DatabaseManager_RT;TT_Gravity_RT;TT_InterfaceManager_RT;TT_ParticleSystems_RT;TT_Toolbox_RT'
 WINDOWS = os.name == 'nt'
