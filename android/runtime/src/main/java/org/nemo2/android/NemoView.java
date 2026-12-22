@@ -216,6 +216,12 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
         }
     }
 
+    private void cancelFrame() {
+        if (!scheduled) return;
+        Choreographer.getInstance().removeFrameCallback(callback);
+        scheduled = false;
+    }
+
     private void frame(long ignored) {
         scheduled = false;
         if (!ready()) return;
@@ -229,7 +235,13 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
             nativeKey(handle, typingKey, true);
         }
         if (keySource != null) applyKeys(keySource.applyAsInt(keyMask));
-        if (!processFrame()) return;
+        // Request the next vsync before rendering can run past it. Static
+        // previews still draw only after an interaction or resize.
+        if (!preview) schedule();
+        if (!processFrame()) {
+            cancelFrame();
+            return;
+        }
         if (!preview && ready() && nativeWantsAudio(handle)) {
             lastAudio = SystemClock.elapsedRealtime();
             if (!playingAudio) {
@@ -249,8 +261,6 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
                 pendingUp[i] = false;
             }
         }
-        // Static previews only need another draw after an interaction or resize.
-        if (!preview) schedule();
     }
 
     private boolean processFrame() {
@@ -419,9 +429,8 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
         // the generation check once Android takes the Surface back.
         synchronized (surfaceUse) { ++generation; }
         worker.post(() -> {
-            if (scheduled) Choreographer.getInstance().removeFrameCallback(callback);
+            cancelFrame();
             Choreographer.getInstance().removeFrameCallback(repaint);
-            scheduled = false;
             stopAudio();
             clearInput();
             capture();
