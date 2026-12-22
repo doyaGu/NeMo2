@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -12,6 +13,8 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 
 import java.io.File;
 import java.io.IOException;
@@ -26,6 +29,7 @@ public abstract class ProjectActivity extends Activity {
     private final ExecutorService imports = Executors.newSingleThreadExecutor();
     private Future<?> pending;
     private ProjectStore store;
+    private OnBackInvokedCallback projectBack;
     private boolean foreground;
     private long request;
     private File activeRoot, activeEntry;
@@ -47,6 +51,8 @@ public abstract class ProjectActivity extends Activity {
     protected String projectLibrary() { return ""; }
     protected File contentRoot(File root, File entry) { return root; }
     protected abstract ArrayList<File> entries(File root) throws IOException;
+    protected void homeOptions(LinearLayout panel) {}
+    protected FrameLayout createStage() { return new FrameLayout(this); }
     protected void controls(File file) {}
     protected void releaseControls() {}
     protected String description() { return "Import a ZIP file or a project folder. Files are copied to private app storage."; }
@@ -133,6 +139,10 @@ public abstract class ProjectActivity extends Activity {
     }
 
     private void closeScene() {
+        if (Build.VERSION.SDK_INT >= 33 && projectBack != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(projectBack);
+            projectBack = null;
+        }
         if (view != null) {
             releaseControls();
             view.close();
@@ -160,6 +170,7 @@ public abstract class ProjectActivity extends Activity {
         buttons.addView(button("Choose ZIP", () -> browse(ZIP)), dp(135), dp(54));
         buttons.addView(button("Choose folder", () -> browse(TREE)), dp(135), dp(54));
         panel.addView(buttons);
+        homeOptions(panel);
         if (message != null) panel.addView(label(message, 14, 0xffffbd81));
         setContentView(panel);
     }
@@ -237,7 +248,7 @@ public abstract class ProjectActivity extends Activity {
 
     private void launch(File root, File file, NemoView.Retained session, boolean paused) {
         try {
-            stage = new FrameLayout(this);
+            stage = createStage();
             if (session != null) {
                 view = session.attach(this, this::home);
             } else {
@@ -252,6 +263,11 @@ public abstract class ProjectActivity extends Activity {
             stage.addView(view);
             controls(file);
             setContentView(stage);
+            if (Build.VERSION.SDK_INT >= 33) {
+                projectBack = () -> home(null);
+                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                        OnBackInvokedDispatcher.PRIORITY_DEFAULT, projectBack);
+            }
             view.requestFocus();
             view.setForeground(foreground);
         } catch (IOException error) { home(error.getMessage()); }
