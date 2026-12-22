@@ -90,9 +90,9 @@ struct Diagnostics {
         report << "\nRecently executed behaviors\n";
         for (int i = 0; i < 48; ++i) {
             CK_ID id = recent[(cursor + i) % 48];
-            auto *obj = id ? ctx->GetObject(id) : nullptr;
-            if (!obj || !CKIsChildClassOf(obj, CKCID_BEHAVIOR)) continue;
-            auto *parent = static_cast<CKBehavior *>(obj)->GetParent();
+            auto *obj = id ? CKBehavior::Cast(ctx->GetObject(id)) : nullptr;
+            if (!obj) continue;
+            auto *parent = obj->GetParent();
             if (parent && parent->GetName()) report << parent->GetName() << " / ";
             report << "#" << int(id) << "  " << (obj->GetName() ? obj->GetName() : "-") << "\n";
             if (report.Length() > 24000) break;
@@ -277,11 +277,9 @@ struct Session {
         auto *object = render->Pick(int(lastX), int(lastY), &hit);
         auto *messages = context->GetMessageManager();
         CKMessageType click = messages->AddMessageType((CKSTRING)"OnClick");
-        if (object && CKIsChildClassOf(object, CKCID_BEOBJECT))
-            messages->SendMessageSingle(click, static_cast<CKBeObject *>(object));
-        auto *sprite = hit.Sprite ? context->GetObject(hit.Sprite) : nullptr;
-        if (sprite && sprite != object && CKIsChildClassOf(sprite, CKCID_BEOBJECT))
-            messages->SendMessageSingle(click, static_cast<CKBeObject *>(sprite));
+        if (auto *target = CKBeObject::Cast(object)) messages->SendMessageSingle(click, target);
+        auto *sprite = hit.Sprite ? CKBeObject::Cast(context->GetObject(hit.Sprite)) : nullptr;
+        if (sprite && sprite != object) messages->SendMessageSingle(click, sprite);
     }
 
     int Render() {
@@ -390,11 +388,7 @@ struct Session {
             context->DeleteCKFile(file);
             return SDL_SetError("%s", missing.CStr());
         }
-        if (error == CK_OK) {
-            CKObjectArray *loaded = CreateCKObjectArray();
-            error = loaded ? file->LoadFileData(loaded) : CKERR_OUTOFMEMORY;
-            if (loaded) DeleteCKObjectArray(loaded);
-        }
+        if (error == CK_OK) error = file->LoadFileData(nullptr);
         context->DeleteCKFile(file);
         if (error != CK_OK) return SDL_SetError("Load composition (%d)", int(error));
         preview = !context->GetCurrentLevel();
@@ -976,9 +970,8 @@ extern "C" JNIEXPORT jobjectArray NEMO(nativeGraph)(JNIEnv *env, jclass, jlong h
     auto *ctx = s.context;
     auto *debug = ctx->GetDebugContext();
     if (id < 0) id = debug->InDebug && debug->CurrentBehavior ? debug->CurrentBehavior->GetID() : 0;
-    auto *object = id ? ctx->GetObject(id) : nullptr;
-    if (id && (!object || !CKIsChildClassOf(object, CKCID_BEHAVIOR))) return nullptr;
-    auto *node = static_cast<CKBehavior *>(object);
+    auto *node = id ? CKBehavior::Cast(ctx->GetObject(id)) : nullptr;
+    if (id && !node) return nullptr;
     CKBehavior *roots[32]{};
     int children = 0;
     if (node) children = node->GetSubBehaviorCount();
@@ -1037,8 +1030,7 @@ extern "C" JNIEXPORT jboolean NEMO(nativeDebug)(JNIEnv *, jclass, jlong handle, 
     auto &s = *Get(handle);
     if (s.preview || s.api) return false;
     if (mode == 0) {
-        auto *object = id ? s.context->GetObject(id) : nullptr;
-        if (id && (!object || !CKIsChildClassOf(object, CKCID_BEHAVIOR))) return false;
+        if (id && !CKBehavior::Cast(s.context->GetObject(id))) return false;
         s.breakpoint = id;
         s.stopAt = SDL_max(1, count);
         s.hits = 0;
