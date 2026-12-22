@@ -14,6 +14,14 @@ from ctest_selection import select_tests, select_indices
 
 
 class SelectionTest(unittest.TestCase):
+    def test_android_changes_do_not_select_desktop_builds(self):
+        for path in ('android/build.py', 'android/sample/CMakeLists.txt'):
+            result = classify([path])
+            self.assertEqual(result['scripts'], ['android'])
+            self.assertFalse(result['build'])
+            self.assertEqual(result['modules'], [])
+        self.assertEqual(classify(['android/README.md'])['scripts'], [])
+
     def test_parameter_operations_select_only_their_own_suite(self):
         scope = classify(['Source/Managers/ParameterOperations/ParameterOperationFunctions.cpp'])
         self.assertEqual(scope['modules'], ['paramops'])

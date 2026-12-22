@@ -98,6 +98,9 @@ def classify(paths):
     for path in paths:
         if documentation(path):
             continue
+        if path.startswith('android/'):
+            scripts.add('android')
+            continue
         if path.startswith('Source/') and path.endswith('/.gitmodules'):
             # Changed gitlinks select their owners separately. Submodule
             # metadata itself is checked by the recursive layout validation.
