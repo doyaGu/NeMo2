@@ -130,6 +130,27 @@ jobs:
           python3 android/build.py --out "$RUNNER_TEMP/arm64" --sdk "$ANDROID_HOME" \
             --app android/sample --app android/player --app android/tests/plugins
           echo "Device and game data checks are not run on this host." >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload org.nemo2.sample APK
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          path: ${{ runner.temp }}/arm64/org.nemo2.sample-debug.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload org.nemo2.player APK
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          path: ${{ runner.temp }}/arm64/org.nemo2.player-debug.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload org.nemo2.plugintest APK
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          path: ${{ runner.temp }}/arm64/org.nemo2.plugintest-debug.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
 
   build:
     name: sdl-${{ matrix.platform.name }}-${{ matrix.linkage.name }}
