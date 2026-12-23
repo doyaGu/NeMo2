@@ -181,7 +181,17 @@ def check_sdk(out, ndk, sdk):
     return out / 'consumer-build/libnemo_example.so'
 
 
-def package(app, out, tools, android, runtime, libs, fonts, manifest, work):
+def version_code(version):
+    if not re.fullmatch(r'[0-9]+\.[0-9]{1,3}\.[0-9]{1,3}', version):
+        raise ValueError(f'Expected major.minor.patch with minor and patch below 1000: {version}')
+    major, minor, patch = map(int, version.split('.'))
+    code = major * 1000000 + minor * 1000 + patch
+    if not 1 <= code <= 2100000000:
+        raise ValueError(f'Android version code out of range: {version}')
+    return code
+
+
+def package(app, out, tools, android, runtime, libs, fonts, manifest, work, release_version):
     source = app / 'src/main'
     xml = (source / 'AndroidManifest.xml').read_text(encoding='utf8')
     activity = ET.fromstring(xml).find('application/activity').get('{http://schemas.android.com/apk/res/android}name')
@@ -197,15 +207,18 @@ def package(app, out, tools, android, runtime, libs, fonts, manifest, work):
     folder = work / package_name
     folder.mkdir()
     package_manifest = folder / 'AndroidManifest.xml'
+    debug = '' if release_version else 'android:debuggable="true" '
     package_manifest.write_text(xml.replace('<manifest ', f'<manifest package="{package_name}" ', 1)
-                                .replace('<application ', '<application android:extractNativeLibs="false" android:debuggable="true" ', 1),
+                                .replace('<application ', f'<application android:extractNativeLibs="false" {debug}', 1),
                                 encoding='utf8')
     jar = compile_jar(folder, 'app', [source / 'java'], [android, runtime])
     run(jdk('java'), '-cp', tools / 'lib/d8.jar', 'com.android.tools.r8.D8',
         '--min-api', API, '--lib', android, '--output', folder, runtime, jar)
     raw = folder / 'raw.apk'
     run(executable(tools, 'aapt2'), 'link', '--manifest', package_manifest, '-I', android, '-o', raw,
-        '--min-sdk-version', API, '--target-sdk-version', 36, '--version-code', 1, '--version-name', '0.1')
+        '--min-sdk-version', API, '--target-sdk-version', 36,
+        '--version-code', version_code(release_version) if release_version else 1,
+        '--version-name', release_version or '0.1')
     with ZipFile(raw, 'a') as apk:
         for dex in folder.glob('classes*.dex'):
             apk.write(dex, dex.name, ZIP_DEFLATED)
@@ -219,14 +232,19 @@ def package(app, out, tools, android, runtime, libs, fonts, manifest, work):
     aligned = folder / 'aligned.apk'
     align = executable(tools, 'zipalign')
     run(align, '-P', 16, '-f', 4, raw, aligned)
-    key = out / 'debug.keystore'
-    if not key.exists():
-        run(jdk('keytool'), '-genkeypair', '-keystore', key, '-storepass', 'android', '-keypass', 'android',
-            '-alias', 'androiddebugkey', '-keyalg', 'RSA', '-validity', 3650, '-dname', 'CN=AndroidDebug')
-    apk = out / (package_name + '-debug.apk')
-    signer = [jdk('java'), '-jar', tools / 'lib/apksigner.jar']
-    run(*signer, 'sign', '--ks', key, '--ks-pass', 'pass:android', '--out', apk, aligned)
-    run(*signer, 'verify', '--verbose', apk)
+    if release_version:
+        # Only the signing step receives the release key.
+        apk = out / (package_name + '-unsigned.apk')
+        aligned.replace(apk)
+    else:
+        key = out / 'debug.keystore'
+        if not key.exists():
+            run(jdk('keytool'), '-genkeypair', '-keystore', key, '-storepass', 'android', '-keypass', 'android',
+                '-alias', 'androiddebugkey', '-keyalg', 'RSA', '-validity', 3650, '-dname', 'CN=AndroidDebug')
+        apk = out / (package_name + '-debug.apk')
+        signer = [jdk('java'), '-jar', tools / 'lib/apksigner.jar']
+        run(*signer, 'sign', '--ks', key, '--ks-pass', 'pass:android', '--out', apk, aligned)
+        run(*signer, 'verify', '--verbose', apk)
     run(align, '-c', '-P', 16, 4, apk)
     with ZipFile(apk) as archive:
         actual = {n for n in archive.namelist() if n.endswith('.so')}
@@ -244,10 +262,13 @@ def main():
     parser.add_argument('--app', action='append', type=Path)
     parser.add_argument('--jobs', type=int, default=min(os.cpu_count() or 4, 12))
     parser.add_argument('--package-only', action='store_true')
+    parser.add_argument('--release-version', help='Produce aligned unsigned APKs for release signing (major.minor.patch)')
     parser.add_argument('--x87', type=str.upper, choices=('AUTO', 'OFF', 'SOFT'),
                         help='Select the engine arithmetic mode (default AUTO)')
     parser.add_argument('--runtime-snapshot', action='store_true', help='Build experimental CK2 and IVP snapshots')
     opts = parser.parse_args()
+    if opts.release_version is not None:
+        version_code(opts.release_version)
     if opts.package_only and opts.runtime_snapshot:
         parser.error('--runtime-snapshot requires a native build')
     if opts.package_only and opts.x87:
@@ -313,7 +334,7 @@ def main():
                     run(executable(llvm / 'bin', 'llvm-strip'), '--strip-unneeded', '-o', work / lib.name, lib)
                     extra.append(work / lib.name)
                 verify_elf(llvm, libs + extra, plugins)
-            package(app, out, tools, android, runtime, libs + extra, fonts, manifest, work)
+            package(app, out, tools, android, runtime, libs + extra, fonts, manifest, work, opts.release_version)
 
 
 if __name__ == '__main__':

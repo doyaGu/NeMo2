@@ -12,6 +12,12 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      target:
+        description: Release packages to build
+        type: choice
+        default: all
+        options: [all, android-arm64]
 
 permissions:
   contents: read
@@ -48,7 +54,19 @@ jobs:
         echo "version=$version" >> "$GITHUB_OUTPUT"
         python3 -B -c 'import json, sys; sys.path.insert(0, ".github/scripts"); import engine_ci; print("matrix=" + json.dumps(engine_ci.job_matrix()))' >> "$GITHUB_OUTPUT"
 
+    - name: Check Android signing configuration
+      if: vars.ANDROID_CERT_SHA256 == ''
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        if [[ "$TARGET" == android-arm64 ]]; then
+          echo "::error::Configure ANDROID_CERT_SHA256 and the Android signing secrets first"
+          exit 1
+        fi
+        echo "::warning::No Android release certificate configured. Building desktop packages only."
+
   package:
+    if: inputs.target != 'android-arm64'
     name: ${{ matrix.platform.name }}-${{ matrix.linkage.name == 'static' && 'static' || 'modular' }}
     needs: prepare
     runs-on: ${{ matrix.platform.os }}
@@ -139,10 +157,43 @@ jobs:
         path: dist/
         if-no-files-found: error
 
+  android:
+    if: vars.ANDROID_CERT_SHA256 != ''
+    name: android-arm64
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+    - name: Checkout submodules
+      shell: pwsh
+      run: ./cmake/UpdateSubmodules.ps1
+    - name: Build release APK
+      run: bash android/ci-build.sh --app android/player --release-version "$VERSION"
+    - name: Sign and verify APK
+      env:
+        ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+      run: python3 android/sign_release.py org.nemo2.player "$VERSION" "dist/NeMo2-Player-$VERSION-android-arm64.apk"
+    - name: Upload package
+      uses: actions/upload-artifact@v7.0.2
+      with:
+        name: NeMo2-Player-android-arm64
+        path: dist/NeMo2-Player-${{ env.VERSION }}-android-arm64.apk
+        if-no-files-found: error
+        retention-days: 30
+
   publish:
     name: Publish draft release
-    needs: [prepare, package]
-    if: ${{ github.ref_type == 'tag' }}
+    needs: [prepare, package, android]
+    if: >-
+      !cancelled() && github.ref_type == 'tag' && needs.package.result == 'success' &&
+      (needs.android.result == 'success' || needs.android.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

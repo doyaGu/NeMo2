@@ -7,7 +7,7 @@ import tempfile
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from build import ROOT, jdk
+from build import ROOT, jdk, version_code
 
 
 def main():
@@ -15,6 +15,16 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--consumer', type=Path)
     args = parser.parse_args()
+    versions = ['0.1.0', '0.1.1', '0.1.999', '0.2.0', '0.999.999', '1.0.0', '2100.0.0']
+    codes = [version_code(v) for v in versions]
+    if codes != sorted(set(codes)) or codes[0] <= 1:
+        raise AssertionError('Release version codes must increase across upgrades')
+    for invalid in ('', '0.0.0', '1.2', '1.2.3-beta', '1.1000.0', '1.0.1000', '2100.0.1'):
+        try:
+            version_code(invalid)
+        except ValueError:
+            continue
+        raise AssertionError('Unexpected Android release version: ' + invalid)
     args.out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=args.out) as path:
         work = Path(path)

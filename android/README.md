@@ -2,6 +2,25 @@
 
 目标为 Android 10 及以上、arm64-v8a 和 Vulkan 1.1。引擎可嵌入普通 Activity，也提供独立 Player。示例的几何体、纹理和光照由代码生成。引擎构建与测试不依赖任何商业项目。
 
+## Android releases
+
+The Release workflow builds `NeMo2-Player-<version>-android-arm64.apk`. Select
+`android-arm64` on the default branch to verify a signed package without publishing a tag.
+Sample and plugin test APKs remain in Build.
+
+Configure each publishing repository once. Store a single-key PKCS#12 keystore as the
+single-line Base64 secret `ANDROID_KEYSTORE_BASE64` and its password as the secret
+`ANDROID_KEYSTORE_PASSWORD`. Use the same password for the key and store. Set the
+repository variable `ANDROID_CERT_SHA256` to the signing certificate's 64 hex digits
+without separators. Keep a secure backup of the key and password outside the repository.
+Without the variable, full releases warn and continue with desktop packages only.
+A missing key or certificate mismatch with the variable set blocks publication.
+
+Keep the application ID and signing certificate stable. The CMake project version
+`major.minor.patch` maps to `major * 1000000 + minor * 1000 + patch` with minor and
+patch below 1000. Increment it for each release. A build signed with a different
+debug key cannot be upgraded in place.
+
 ## 源码构建
 
 在 NeMo2 仓库根目录运行。需要递归检出的子模块、Python 3.11、CMake 3.25 或更新版本、Ninja、JDK 21 和 Android SDK。设置 JAVA_HOME、ANDROID_HOME，安装平台 android-36、Build Tools 36.0.0 和 NDK 28.0.12674087。下面的 PowerShell 命令将所有构建输出放在仓库外。
