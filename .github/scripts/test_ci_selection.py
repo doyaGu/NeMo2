@@ -260,7 +260,7 @@ class SelectionTest(unittest.TestCase):
                                 'sys.exit(subprocess.call(sys.argv[1:]))\n')
             (source / 'CMakeLists.txt').write_text(
                 'cmake_minimum_required(VERSION 3.25)\nproject(CacheProbe LANGUAGES CXX)\n'
-                f'set(CMAKE_CXX_COMPILER_LAUNCHER "{sys.executable};{launcher.as_posix()}")\n'
+                f'set(CMAKE_CXX_COMPILER_LAUNCHER "{Path(sys.executable).as_posix()};{launcher.as_posix()}")\n'
                 'add_subdirectory(Source)\nset(NEMO_TEST_TARGET_FILTER "Source=Selected")\n'
                 f'include("{helper}")\n')
             (source / 'Source/CMakeLists.txt').write_text(
@@ -389,10 +389,10 @@ class SelectionTest(unittest.TestCase):
             self.commit(root)
             (root / 'README.md').write_text('later documentation')
             self.commit(root)
-            with patch.dict('os.environ', {'GITHUB_EVENT_NAME': 'schedule'}):
+            with patch('change_detection.os.environ', dict(os.environ, GITHUB_EVENT_NAME='schedule')):
                 self.assertEqual(baseline(root, old, 'policy.py'), start)
                 self.assertEqual(baseline(root, '', 'policy.py'), start)
-            with patch.dict('os.environ', {'GITHUB_EVENT_NAME': 'push'}):
+            with patch('change_detection.os.environ', dict(os.environ, GITHUB_EVENT_NAME='push')):
                 self.assertEqual(baseline(root, old, 'policy.py'), old)
 
     def test_shallow_fetch_race_retries_without_recursing_other_modules(self):

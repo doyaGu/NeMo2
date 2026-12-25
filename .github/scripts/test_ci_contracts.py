@@ -52,7 +52,7 @@ class BuildSelectionTest(unittest.TestCase):
           esac
         }
         ''' + 'BASE=$(' + command + ')\nprintf "%s" "$BASE"'
-        self.assertEqual(subprocess.check_output(['bash', '-c', script], text=True), f'{1:040d}')
+        self.assertEqual(subprocess.check_output(['bash', '-s'], input=script.encode()).decode(), f'{1:040d}')
 
     def test_stage_changes_are_wired_to_lightweight_validate(self):
         for path in ('cmake/NeMo2Stage.cmake', 'cmake/NeMo2StageInstall.cmake',
