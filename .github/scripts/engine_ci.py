@@ -143,6 +143,8 @@ def classify(paths):
             layout |= path.endswith(('.cmake', 'CMakeLists.txt', '.gitmodules'))
             checks.add('NumericalIsolation')
         elif path.startswith('.github/'):
+            if path == '.github/workflows/validate.yml':
+                checks.add('NumericalIsolation')
             name = Path(path).name
             if name in {'build_cache_state.py', 'test_build_cache_state.py'}:
                 scripts.add('cache')
