@@ -99,7 +99,8 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.test == 'true' && inputs.target != 'sdl-linux-x64-full-tests' }}
     name: sdl-${{ matrix.platform.name }}-${{ matrix.linkage.name }}
-    runs-on: ${{ matrix.platform.os }}
+    # Match the native x64 build cache. Metal tests still require Apple Silicon.
+    runs-on: ${{ matrix.platform.name == 'macos-x64' && !inputs.gpu-debug && !contains(fromJSON(needs.changes.outputs.modules), 'renderengine') && 'macos-26-intel' || matrix.platform.os }}
     timeout-minutes: 180
 
     strategy:
@@ -138,7 +139,7 @@ jobs:
       shell: bash
       run: |
         machine=$(/usr/bin/arch -x86_64 /usr/bin/uname -m)
-        echo "Rosetta reports: $machine"
+        echo "macOS x64 execution: $machine"
         test "$machine" = x86_64
 
     - name: Setup SDL3
@@ -149,7 +150,7 @@ jobs:
         version: 3.4.22
         cmake-generator: ${{ matrix.platform.sdl_cmake_generator }}
         cmake-arguments: ${{ matrix.platform.sdl_cmake_arguments }}
-        discriminator: ${{ matrix.platform.sdl_discriminator }}
+        discriminator: ${{ matrix.platform.sdl_discriminator }}${{ matrix.platform.name == 'macos-x64' && runner.arch == 'X64' && '-Intel' || '' }}
         build-type: Release
         install-linux-dependencies: true
 
@@ -157,7 +158,7 @@ jobs:
       if: ${{ (github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name)) && !inputs.gpu-debug }}
       id: cache-key
       run: |
-        $imageVersion = $env:ImageVersion
+        $imageVersion = $env:ImageVersion + '${{ matrix.platform.name == 'macos-x64' && runner.arch == 'X64' && '-intel' || '' }}'
         $sharedPrefix = "nemo-build-v2-${{ matrix.platform.name }}-${{ matrix.linkage.name }}-${imageVersion}-sdl3.4.22-${{ hashFiles('CMakePresets.json', 'cmake/NeMo2Compiler.cmake', 'cmake/NeMo2LinkCache.cmake', 'cmake/NeMo2Modules.cmake', 'cmake/NeMo2ModuleDependencies.json') }}-"
         $prefix = $sharedPrefix
         if ('${{ matrix.cache_profile }}' -ne 'build') {
