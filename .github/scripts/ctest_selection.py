@@ -14,6 +14,8 @@ from engine_ci import OWNERS, module_selected, test_owners
 def test_owner(test, graph, owners, build_dir=None, source_dir=None):
     properties = {item['name']: item['value'] for item in test.get('properties', [])}
     for label in properties.get('LABELS', []):
+        if label.startswith('owner:') and label[6:] in owners:
+            return label[6:]
         if label.startswith('plugin:'):
             return label
     def owner_of(source):

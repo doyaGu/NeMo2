@@ -437,6 +437,15 @@ class SelectionTest(unittest.TestCase):
             self.assertIn('VxMathCase', report)
             self.assertNotIn('CK2Case', report)
 
+    def test_explicit_test_owner_precedes_parent_directory(self):
+        owners = {'player': Path.cwd() / 'Source/Player', 'assembly': Path.cwd()}
+        metadata = {
+            'tests': [{'name': 'FrameTimingCpuSetsTest', 'backtrace': 0,
+                       'properties': [{'name': 'LABELS', 'value': ['owner:player']}]}],
+            'backtraceGraph': {'nodes': [{'file': 0}], 'files': ['tests/player/CMakeLists.txt']}}
+        self.assertEqual(select_tests(metadata, owners, ['player'], []), ['FrameTimingCpuSetsTest'])
+        self.assertEqual(select_tests(metadata, owners, ['assembly'], []), [])
+
     def test_discovered_cases_keep_their_module_owner(self):
         root = Path.cwd().resolve()
         metadata = {'tests': [{'name': 'Discovered', 'properties': [
