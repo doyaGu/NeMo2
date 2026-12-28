@@ -346,7 +346,9 @@ jobs:
           # Use the same llvmpipe SIMD width as ARM64. The 256-bit path
           # crashes while compiling the OpenGL cube sampler on Mesa 26.2.
           $env:LP_NATIVE_VECTOR_WIDTH = '128'
-          xvfb-run -a python3 @arguments
+          # SDL closes the last X11 connection between window tests. Keep
+          # the server ready for the next SDL_InitSubSystem call.
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python3 @arguments
         } else {
           python3 @arguments
         }
@@ -470,7 +472,7 @@ jobs:
         LP_NUM_THREADS: 2
         LP_NATIVE_VECTOR_WIDTH: 128
         CKRE_SDL_GPU_DRIVER: vulkan
-      run: xvfb-run -a ctest --preset linux-x64-tests-release --no-tests=error --output-junit "${{ github.workspace }}/build/linux-x64-tests/ctest-results.xml"
+      run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" ctest --preset linux-x64-tests-release --no-tests=error --output-junit "${{ github.workspace }}/build/linux-x64-tests/ctest-results.xml"
 
     - name: Verify executed tests
       if: ${{ !cancelled() }}
