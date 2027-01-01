@@ -4,5 +4,6 @@
   "BuildingBlocksAddons1": ["ck2", "renderengine"],
   "TT_InterfaceManager_RT": ["ck2"],
   "TT_Gravity_RT": ["ck2", "renderengine"],
+  "Physics": ["ck2", "renderengine"],
   "physics_RT": ["ck2", "renderengine"]
 }

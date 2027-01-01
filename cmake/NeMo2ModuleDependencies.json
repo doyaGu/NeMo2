@@ -17,6 +17,7 @@
   "Sounds": ["SdlSoundManager"],
   "Visuals": ["CK2_3D", "SdlInputManager"],
   "WorldEnvironment": ["CK2_3D"],
+  "Physics": ["CK2_3D"],
   "physics_RT": ["CK2_3D"],
   "TT_Gravity_RT": ["CK2_3D"],
   "TT_ParticleSystems_RT": ["CK2_3D"],

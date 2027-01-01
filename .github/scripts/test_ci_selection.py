@@ -90,7 +90,7 @@ class SelectionTest(unittest.TestCase):
     def test_shared_build_files_and_ivp_keep_their_dependents(self):
         self.assertEqual(classify(['Source/BuildingBlocks/CMakeLists.txt'])['modules'], ['buildingblocks'])
         self.assertEqual(classify(['Source/BuildingBlocks/Materials-Textures/Behaviors/Create.cpp'])['modules'], ['bb:Materials-Textures'])
-        self.assertEqual(classify(['Source/BuildingBlocks/physics_RT/ivp/solver.cxx'])['modules'], ['bb:physics_RT', 'ivp'])
+        self.assertEqual(classify(['Source/BuildingBlocks/physics_RT/ivp/solver.cxx'])['modules'], ['bb:Physics', 'bb:physics_RT', 'ivp'])
 
     def test_windows_resources_only_schedule_windows_dynamic_jobs(self):
         result = classify(['Source/VxMath/src/Version.rc.in', 'README.md'])
