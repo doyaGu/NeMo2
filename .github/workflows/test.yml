@@ -142,6 +142,18 @@ jobs:
         echo "macOS x64 execution: $machine"
         test "$machine" = x86_64
 
+    - name: Setup x86_64 OpenSSL on Apple Silicon
+      if: ${{ matrix.platform.name == 'macos-x64' && runner.arch == 'ARM64' && (github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name)) }}
+      id: openssl
+      shell: bash
+      run: |
+        install_root="$RUNNER_TEMP/nemo-vcpkg"
+        vcpkg install openssl:x64-osx --x-install-root="$install_root"
+        prefix="$install_root/x64-osx"
+        lipo -verify_arch x86_64 "$prefix/lib/libssl.a"
+        lipo -verify_arch x86_64 "$prefix/lib/libcrypto.a"
+        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+
     - name: Setup SDL3
       if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name) }}
       id: sdl
@@ -191,8 +203,17 @@ jobs:
 
     - name: Configure
       if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == format('sdl-{0}-{1}', matrix.platform.name, matrix.linkage.name) }}
+      env:
+        NEMO_CI_OPENSSL_PREFIX: ${{ steps.openssl.outputs.prefix }}
       run: |
         $diagnosticArguments = @()
+        if ($env:NEMO_CI_OPENSSL_PREFIX) {
+          $prefix = $env:NEMO_CI_OPENSSL_PREFIX
+          $diagnosticArguments += "-DOPENSSL_ROOT_DIR=$prefix"
+          $diagnosticArguments += "-DOPENSSL_INCLUDE_DIR=$prefix/include"
+          $diagnosticArguments += "-DOPENSSL_SSL_LIBRARY=$prefix/lib/libssl.a"
+          $diagnosticArguments += "-DOPENSSL_CRYPTO_LIBRARY=$prefix/lib/libcrypto.a"
+        }
         if ($IsWindows) {
           # The explicit configure below is the only project generation in this job.
           # Avoid concurrent MSBuild custom steps rewriting CMake stamps.
