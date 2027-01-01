@@ -60,7 +60,7 @@ Gradle 的 sample 工程使用单独编译的 SDK 示例库。CLI 与 Gradle 默
 
 - 在界面线程创建 `NemoView.scene(activity, library, slot, onError)`。传入库名主体，由已打包的库导出 `NemoGetSceneAPI`。每个视图分配不同的存档键。无需恢复时省略 slot。
 - Activity 在 onResume 和 onPause 调用 `setForeground`，在 onDestroy 调用 `close`。`setPaused` 单独控制当前实例。参见 [SampleActivity](sample/src/main/java/org/nemo2/sample/SampleActivity.java)。
-- 同一进程共用 SDL 线程和插件注册表，各视图持有 CKContext、窗口及渲染上下文。Surface 重建时保留场景，重新创建窗口和渲染资源。回调在引擎线程运行，不能同步等待 UI 线程。不要在 detach 之后使用旧 CKRenderContext。
+- 同一进程共用 SDL 线程和插件注册表，各视图持有 CKContext、窗口及渲染上下文。Surface 重建时保留场景、CKRenderContext、根视点和背景材质，仅重建窗口及渲染设备。回调在引擎线程运行，不能同步等待 UI 线程。detach 到下一次 attach 之间不得使用渲染设备。
 - Surface 解绑时，Android 版 SDL 为当前会话保留 Vulkan 图形管线缓存数据（最多 8 MiB）。重绑时新设备用这些数据创建自己的 `VkPipelineCache`。缓存不可用时按原路径创建管线。缓存不写入磁盘或检查点，关闭会话时释放。
 - `NemoView.composition` 接收项目入口、资源根、可写目录和搜索路径。应用可用 `NemoGetProjectAPI` 在场景启动前处理自己项目的脚本。项目数据不提供可执行库。 TT 的 LoadCMO 和 RestartCMO 在帧结束后交给 `setOnProjectRequested`。`ProjectActivity` 已接入，独立嵌入的宿主应注册此回调。
 - `ProjectActivity` 提供系统 ZIP 和目录选择器、导入与入口选择。限制解包后 2 GiB、32768 项、32 层路径。导入到新目录并通过应用校验后才切换当前版本。校验阶段失败保留旧版本，后续运行时加载错误不会自动回退。
@@ -115,7 +115,7 @@ Android 宿主使用系统 AudioFocusRequest。第一次检测到 CK 播放才�
 | 发生的事件 | 由谁持有状态 | 返回时的行为 |
 | --- | --- | --- |
 | Home、锁屏、切换应用，进程仍在 | 当前视图所持的原生 Session | 暂停和恢复调度，清理旧触点，保留原有 CKContext、IVP 世界和调试状态 |
-| Surface 被回收或调整尺寸 | 同一 Session | 销毁旧渲染上下文，在新窗口上重新创建。暂停的视图只重绘 |
+| Surface 被回收、原生窗口被替换或格式改变 | 同一 Session | 由 CKRenderManager 解绑旧窗口，再将原渲染上下文绑定到新窗口。暂停的视图只重绘 |
 | 配置变化导致 Activity 重建 | Android 的非配置实例对象 | 旧视图等本窗口操作结束，原生解绑和实例交接按顺序在引擎线程进行。新 Activity 接手同一个原生实例，重建控件和监听器 |
 | 系统回收进程后恢复任务 | Android 的 Bundle、应用存档和可选检查点 | 校验项目版本及入口，在新进程打开同一项目并恢复暂停标志。原生内存已失效 |
 

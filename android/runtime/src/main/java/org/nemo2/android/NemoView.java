@@ -400,18 +400,27 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
             SDLActivity.onNativeRotationChanged(SDLActivity.getCurrentRotation());
             SDLActivity.nativeSetScreenResolution(width, height, metrics.widthPixels, metrics.heightPixels,
                     metrics.density, rate);
-            if (handle == 0) handle = nativeOpen();
-            if (handle == 0) {
-                fail("NeMo2 startup failed · " + nativeError());
-                return;
-            }
-            String issue;
-            synchronized (surfaceUse) {
-                if (closed || generation != token || !surface.isValid()) return;
-                issue = nativeAttach(handle, surface, width, height, module, filename, paths);
+            // Retry a failed rebind once. A later Surface can still reuse the session.
+            boolean initial = handle == 0;
+            int attempts = initial ? 1 : 2;
+            String issue = null;
+            for (int attempt = 0; attempt < attempts; ++attempt) {
+                synchronized (surfaceUse) {
+                    if (closed || generation != token || !surface.isValid()) return;
+                    if (handle == 0) handle = nativeOpen();
+                    if (handle == 0) {
+                        fail("NeMo2 startup failed · " + nativeError());
+                        return;
+                    }
+                    issue = nativeAttach(handle, surface, width, height, module, filename, paths);
+                }
+                if (issue == null) break;
+                if (attempt + 1 < attempts) Log.w("NeMo2", issue);
             }
             if (issue != null) {
-                fail(issue);
+                attached = -1;
+                if (initial) fail(issue);
+                else Log.e("NeMo2", issue);
                 return;
             }
             attached = token;

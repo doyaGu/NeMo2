@@ -170,11 +170,6 @@ struct Session {
     const NemoScene *api = nullptr;
     const NemoCheckpoint *checkpoint = nullptr;
     void *scene = nullptr;
-    CK_ID camera = 0;
-    static constexpr CKDWORD AspectFlags = CK_RENDER_USECAMERARATIO | CK_RENDER_ADJUSTFOV | CK_RENDER_FIT2DTOCAMERA;
-    CKDWORD aspect = CK_RENDER_USECAMERARATIO;
-    VxColor background;
-    CK_ID backgroundTexture = 0;
     bool attached = false;
     bool preview = false;
     bool active = false;
@@ -317,32 +312,34 @@ struct Session {
         lastTick = 0;
     }
 
-    void Detach() {
-        Pause();
-        if (render) {
-            if (attached && api && api->detach) api->detach(context, render, scene);
-            if (auto *cam = render->GetAttachedCamera()) camera = cam->GetID();
-            if (attached && !api) {
-                aspect = render->GetCurrentRenderOptions() & AspectFlags;
-                if (auto *material = render->GetBackgroundMaterial()) {
-                    background = material->GetDiffuse();
-                    auto *texture = material->GetTexture();
-                    backgroundTexture = texture ? texture->GetID() : 0;
-                }
-            }
-            if (auto *level = context->GetCurrentLevel()) level->RemoveRenderContext(render);
-            context->GetRenderManager()->DestroyRenderContext(render);
-            render = nullptr;
+    void SuspendView() {
+        if (attached) {
+            Pause();
+            attached = false;
+            if (api && api->detach) api->detach(context, render, scene);
         }
-        if (context) context->SetMainWindow(nullptr);
-        if (window) SDL_DestroyWindow(window);
+        if (context) {
+            CKInputManager *input = static_cast<CKInputManager *>(context->GetManagerByGuid(INPUT_MANAGER_GUID));
+            if (input) input->SetInputViewport(nullptr, VxRect(0, 0, 0, 0), 0, 0);
+        }
+    }
+
+    bool Detach() {
+        if (!window) return true;
+        SuspendView();
+        if (context) {
+            if (render && context->GetRenderManager()->SetRenderContextWindow(render, nullptr) != CK_OK)
+                return SDL_SetError("Render device still owns the window");
+            context->SetMainWindow(nullptr);
+        }
+        SDL_DestroyWindow(window);
         window = nullptr;
-        attached = false;
+        return true;
     }
 
     ~Session() {
         Detach();
-        SDL_DestroyProperties(gpuCache);
+        if (render) context->GetRenderManager()->DestroyRenderContext(render);
 #ifdef NEMO_TT_INTERFACE
         if (context) {
             if (auto *manager = InterfaceManager::GetManager(context)) {
@@ -354,6 +351,8 @@ struct Session {
 #endif
         if (api && api->destroy) api->destroy(context, scene);
         if (context) CKCloseContext(context);
+        if (window) SDL_DestroyWindow(window);
+        SDL_DestroyProperties(gpuCache);
         if (library) SDL_UnloadObject(library);
         if (--users == 0) {
             CKShutdown();
@@ -361,7 +360,8 @@ struct Session {
         }
     }
 
-    bool CreateWindow(ANativeWindow *native, int width, int height) {
+    bool SetWindow(ANativeWindow *native, int width, int height) {
+        if (!Detach()) return false;
         SDL_PropertiesID props = SDL_CreateProperties();
         if (!props) return false;
         SDL_SetPointerProperty(props, "NeMo2.ANativeWindow", native);
@@ -371,12 +371,17 @@ struct Session {
         window = SDL_CreateWindowWithProperties(props);
         SDL_DestroyProperties(props);
         windowStatus = {};
-        if (window) {
-            SDL_PropertiesID properties = SDL_GetWindowProperties(window);
-            SDL_SetPointerProperty(properties, CKSDL_GPU_WINDOW_STATUS_PROPERTY, &windowStatus);
-            SDL_SetNumberProperty(properties, "NeMo2.GPUCache", gpuCache);
+        if (!window) return false;
+        SDL_PropertiesID properties = SDL_GetWindowProperties(window);
+        SDL_SetPointerProperty(properties, CKSDL_GPU_WINDOW_STATUS_PROPERTY, &windowStatus);
+        SDL_SetNumberProperty(properties, "NeMo2.GPUCache", gpuCache);
+        if (context) {
+            context->SetMainWindow(window);
+            CKRECT rect = {0, 0, width, height};
+            if (context->GetRenderManager()->SetRenderContextWindow(render, window, &rect) != CK_OK)
+                return SDL_SetError("Cannot bind render window %dx%d", width, height);
         }
-        return window != nullptr;
+        return true;
     }
 
     bool OpenFile(XString &filename) {
@@ -488,6 +493,11 @@ struct Session {
         if (initial) {
             if (CKCreateContext(&context, window, 0, 0) != CK_OK || !context)
                 return SDL_SetError("CKCreateContext failed");
+            CKPluginEntry *engine = CKGetPluginManager()->GetPluginInfo(
+                CKPLUGIN_RENDERENGINE_DLL, context->GetSelectedRenderEngine());
+            if (!engine || engine->m_PluginInfo.m_GUID != CKGUID(0xAABCF63, 0) ||
+                engine->m_PluginInfo.m_Version < CK_RENDER_MANAGER_WINDOW_VERSION)
+                return SDL_SetError("CK2_3D does not support window rebinding");
             context->SetVirtoolsVersion(CK_VIRTOOLS_DEV, 0x2000043);
             context->SetInterfaceMode(FALSE, Log, &diagnostics);
 #ifdef NEMO_SDL_SOUND
@@ -515,27 +525,28 @@ struct Session {
                 for (int category : categories)
                     context->GetPathManager()->AddPath(category, path);
             }
-        } else context->SetMainWindow(window);
-        auto *manager = context->GetRenderManager();
-        CKRECT rect = {0, 0, width, height};
-        for (int i = 0; manager && i < manager->GetRenderDriverCount(); ++i) {
-            auto *driver = manager->GetRenderDriverDescription(i);
-            if (driver && !SDL_strcmp(driver->DriverName, "sdlgpu")) {
-                SDL_ClearError();
-                render = manager->CreateRenderContext(window, i, &rect, FALSE, 32, -1, -1, 0);
-                if (!render) {
-                    XString detail(SDL_GetError());
-                    return SDL_SetError("SDL_GPU Vulkan %dx%d: %s", width, height,
-                                        detail.Empty() ? "render context unavailable" : detail.CStr());
+            CKRenderManager *manager = context->GetRenderManager();
+            CKRECT rect = {0, 0, width, height};
+            for (int i = 0; manager && i < manager->GetRenderDriverCount(); ++i) {
+                VxDriverDesc *driver = manager->GetRenderDriverDescription(i);
+                if (driver && !SDL_strcmp(driver->DriverName, "sdlgpu")) {
+                    SDL_ClearError();
+                    render = manager->CreateRenderContext(window, i, &rect, FALSE, 32, -1, -1, 0);
+                    if (!render) {
+                        XString detail(SDL_GetError());
+                        return SDL_SetError("SDL_GPU Vulkan %dx%d: %s", width, height,
+                                            detail.Empty() ? "render context unavailable" : detail.CStr());
+                    }
+                    break;
                 }
-                break;
             }
+            if (!render) return SDL_SetError("Missing SDL_GPU rasterizer");
+            // Rebinding a window must preserve the running scene's precision.
+            VxInitializeMathEnvironment();
+            render->SetClearBackground(TRUE);
+            render->SetClearZBuffer(TRUE);
         }
-        if (!render) return SDL_SetError("Missing SDL_GPU rasterizer");
-        VxInitializeMathEnvironment();
-        render->SetClearBackground(TRUE);
-        render->SetClearZBuffer(TRUE);
-        auto *input = static_cast<CKInputManager *>(context->GetManagerByGuid(INPUT_MANAGER_GUID));
+        CKInputManager *input = static_cast<CKInputManager *>(context->GetManagerByGuid(INPUT_MANAGER_GUID));
         if (!input || !input->SetInputViewport(window, VxRect(0, 0, float(width), float(height)), width, height))
             return SDL_SetError("Input viewport unavailable");
         if (initial && !CreateScene(module, filename)) return false;
@@ -566,29 +577,25 @@ struct Session {
             }
         }
 #endif
-        auto *level = context->GetCurrentLevel();
+        CKLevel *level = context->GetCurrentLevel();
         if (!level) return SDL_SetError("Level unavailable");
-        level->AddRenderContext(render, TRUE);
-        // Adding the context reapplies scene defaults, even after scripts changed the background.
-        if (!initial && !api) {
-            if (aspect & (CK_RENDER_ADJUSTFOV | CK_RENDER_FIT2DTOCAMERA))
-                render->ChangeCurrentRenderOptions(aspect, AspectFlags & ~aspect);
-            if (auto *material = render->GetBackgroundMaterial()) {
-                material->SetDiffuse(background);
-                material->SetTexture0(CKTexture::Cast(context->GetObject(backgroundTexture)));
+        if (initial) {
+            level->AddRenderContext(render, TRUE);
+            CKCamera *cam = nullptr;
+            if (preview) {
+                cam = static_cast<CKCamera *>(context->CreateObject(CKCID_CAMERA, (CKSTRING)"Preview"));
+                if (!cam) return false;
+            } else {
+                const XObjectPointerArray &cams = context->GetObjectListByType(CKCID_CAMERA, TRUE);
+                if (cams.Size()) cam = static_cast<CKCamera *>(cams[0]);
             }
+            if (cam) render->AttachViewpointToCamera(cam);
         }
-        auto *cam = camera ? static_cast<CKCamera *>(context->GetObject(camera)) : nullptr;
-        if (!cam && !preview) {
-            const auto &cams = context->GetObjectListByType(CKCID_CAMERA, TRUE);
-            if (cams.Size()) cam = static_cast<CKCamera *>(cams[0]);
+        if (preview) {
+            CKCamera *cam = render->GetAttachedCamera();
+            if (!cam) return SDL_SetError("Preview camera unavailable");
+            PositionPreview(cam);
         }
-        if (preview && !cam) {
-            cam = static_cast<CKCamera *>(context->CreateObject(CKCID_CAMERA, (CKSTRING)"Preview"));
-            if (!cam) return false;
-        }
-        if (preview) PositionPreview(cam);
-        if (cam) render->AttachViewpointToCamera(cam);
         if (api && !api->attach(context, render, scene)) return SDL_SetError("Scene attachment failed");
         if (initial && library && !api) {
             auto entry = reinterpret_cast<NemoGetProject>(SDL_LoadFunction(library, "NemoGetProjectAPI"));
@@ -627,11 +634,10 @@ extern "C" JNIEXPORT jlong NEMO(nativeOpen)(JNIEnv *, jclass) {
 
 extern "C" JNIEXPORT jstring NEMO(nativeAttach)(JNIEnv *env, jclass, jlong handle, jobject surface,
         jint width, jint height, jstring module, jstring file, jobjectArray paths) {
-    auto *session = Get(handle);
-    session->Detach();
+    Session *session = Get(handle);
     ANativeWindow *native = ANativeWindow_fromSurface(env, surface);
     if (!native) return env->NewStringUTF("Surface unavailable");
-    bool ok = session->CreateWindow(native, width, height);
+    bool ok = session->SetWindow(native, width, height);
     ANativeWindow_release(native);
     XString library, filename;
     if (ok && !session->context) {
@@ -650,7 +656,8 @@ extern "C" JNIEXPORT jstring NEMO(nativeAttach)(JNIEnv *env, jclass, jlong handl
 }
 
 extern "C" JNIEXPORT void NEMO(nativeDetach)(JNIEnv *, jclass, jlong handle) {
-    Get(handle)->Detach();
+    if (!Get(handle)->Detach())
+        __android_log_print(ANDROID_LOG_WARN, "NeMo2", "%s", SDL_GetError());
 }
 
 extern "C" JNIEXPORT void NEMO(nativeClose)(JNIEnv *, jclass, jlong handle) {
