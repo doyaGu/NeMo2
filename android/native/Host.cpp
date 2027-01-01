@@ -322,7 +322,11 @@ struct Session {
         }
         if (context) {
             CKInputManager *input = static_cast<CKInputManager *>(context->GetManagerByGuid(INPUT_MANAGER_GUID));
-            if (input) input->SetInputViewport(nullptr, VxRect(0, 0, 0, 0), 0, 0);
+            if (input) {
+                // A null viewport accepts events from every SDL window.
+                input->Pause(TRUE);
+                input->SetInputViewport(nullptr, VxRect(0, 0, 0, 0), 0, 0);
+            }
         }
     }
 
@@ -561,6 +565,7 @@ struct Session {
         CKInputManager *input = static_cast<CKInputManager *>(context->GetManagerByGuid(INPUT_MANAGER_GUID));
         if (!input || !input->SetInputViewport(window, VxRect(0, 0, float(width), float(height)), width, height))
             return SDL_SetError("Input viewport unavailable");
+        if (!initial) input->Pause(FALSE);
         if (initial && !CreateScene(module, filename)) return false;
 #ifdef NEMO_TT_INTERFACE
         if (initial && !api && !preview) {
