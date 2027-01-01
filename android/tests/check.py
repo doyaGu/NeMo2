@@ -6,8 +6,28 @@ import subprocess
 import tempfile
 import sys
 
+from sample_smoke import rotation_rebound
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build import ROOT, jdk, version_code
+
+
+def check_rotation():
+    def bound(session, window, root=5):
+        return b'Bound session %d to window %d render=4 root=%d background=6\n' % (session, window, root)
+
+    before = bound(1, 2) + bound(2, 3) + bound(1, 4) + bound(2, 5)
+    retained = before + b'Retained session at frame 20\n' * 2
+    for records in (b'', bound(1, 6), bound(1, 4) + bound(2, 7), bound(1, 6) + bound(3, 7)):
+        if rotation_rebound(before, retained + records):
+            raise AssertionError('Expected new windows for both retained sessions')
+    if not rotation_rebound(before, retained + bound(2, 7) + bound(1, 6)):
+        raise AssertionError('Valid rotation not detected')
+    try:
+        rotation_rebound(before, retained + bound(1, 6, 8) + bound(2, 7))
+    except RuntimeError:
+        return
+    raise AssertionError('Changed root object accepted after rotation')
 
 
 def main():
@@ -15,6 +35,8 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--consumer', type=Path)
     args = parser.parse_args()
+    check_rotation()
+    print('Surface rotation: retained sessions, window replacement and object IDs passed')
     versions = ['0.1.0', '0.1.1', '0.1.999', '0.2.0', '0.999.999', '1.0.0', '2100.0.0']
     codes = [version_code(v) for v in versions]
     if codes != sorted(set(codes)) or codes[0] <= 1:

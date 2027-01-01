@@ -11,6 +11,32 @@ import zlib
 PACKAGE = 'org.nemo2.sample'
 
 
+def bindings(log, objects=None):
+    if objects is None:
+        objects = {}
+    windows = {}
+    for session, window, render, root, background in re.findall(
+            rb'Bound session (\d+) to window (\d+) render=(\d+) root=(\d+) background=(\d+)', log):
+        ids = render, root, background
+        if b'0' in ids or objects.setdefault(session, ids) != ids:
+            raise RuntimeError(f'Render objects changed for session {session.decode()}')
+        windows[session] = window
+    return windows
+
+
+def rotation_rebound(before, log):
+    if not log.startswith(before):
+        raise RuntimeError('Lost the rotation boundary in logcat')
+    changes = log[len(before):]
+    if changes.count(b'Retained session at frame ') < 2:
+        return False
+    objects = {}
+    previous = bindings(before, objects)
+    current = bindings(changes, objects)
+    return (len(previous) == 2 and previous.keys() == current.keys()
+            and len(set(current.values())) == 2 and set(current.values()).isdisjoint(previous.values()))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--serial', required=True)
@@ -50,17 +76,6 @@ def main():
             time.sleep(.5)
         raise RuntimeError('Two active scenes expected\n' + log.decode(errors='replace')[-1200:])
 
-    def bindings(log):
-        objects = {}
-        windows = []
-        for session, window, render, root, background in re.findall(
-                rb'Bound session (\d+) to window (\d+) render=(\d+) root=(\d+) background=(\d+)', log):
-            ids = render, root, background
-            if b'0' in ids or objects.setdefault(session, ids) != ids:
-                raise RuntimeError(f'Render objects changed for session {session.decode()}')
-            windows.append((session, window))
-        return windows
-
     def resume_views(pid):
         def frames():
             log = adb('logcat', '-d', '--pid=' + pid, '-s', 'NeMo2:D', 'SDL/APP:I')
@@ -70,7 +85,7 @@ def main():
                 if sizes.get(window) == size:
                     raise RuntimeError(f'Repeated drawable size on window {window.decode()}')
                 sizes[window] = size
-            windows = dict(bindings(log))
+            windows = bindings(log)
             if len(windows) != 2 or any(w not in sizes for w in windows.values()):
                 return {}
             records = re.findall(rb'session=(-?\d+) surface=(\d+) frame=(\d+)', log)
@@ -126,13 +141,9 @@ def main():
             deadline = time.monotonic() + 20
             while time.monotonic() < deadline:
                 log = adb('logcat', '-d', '--pid=' + pid, '-s', 'NeMo2:D')
-                retained = b'Retained session at frame '
-                if log.count(retained) >= before.count(retained) + 2:
-                    ids = bindings(log)
-                    windows = {session: {w for s, w in ids if s == session} for session, _ in ids}
-                    if len(windows) == 2 and all(len(v) >= 2 for v in windows.values()):
-                        print('Activity recreated, both engine sessions retained and rebound')
-                        return
+                if rotation_rebound(before, log):
+                    print('Activity recreated, both engine sessions retained and rebound')
+                    return
                 time.sleep(.5)
             raise RuntimeError('No matching engine sessions after rotation')
         finally:
@@ -172,7 +183,7 @@ def main():
         if args.rebind_emulator:
             press(tree().find(".//node[@text='Pause']"))
             a, b = frame('A'), frame('B')
-            before = dict(bindings(adb('logcat', '-d', '--pid=' + pid, '-s', 'NeMo2:D')))
+            before = bindings(adb('logcat', '-d', '--pid=' + pid, '-s', 'NeMo2:D'))
             press(tree().find(".//node[@text='Detach']"))
             press(tree().find(".//node[@text='Attach']"))
             # A paused view has no simulation frames to repair a missed redraw.
@@ -191,7 +202,7 @@ def main():
                 raise RuntimeError('Paused view did not repaint its scene')
             if frame('A') != a or frame('B') <= b:
                 raise RuntimeError('Rebind advanced the paused view or stalled its peer')
-            after = dict(bindings(adb('logcat', '-d', '--pid=' + pid, '-s', 'NeMo2:D')))
+            after = bindings(adb('logcat', '-d', '--pid=' + pid, '-s', 'NeMo2:D'))
             if len(before) != 2 or before.keys() != after.keys() or sum(before[s] != after[s] for s in before) != 1:
                 raise RuntimeError('Expected only the detached view to acquire a new window')
             press(tree().find(".//node[@text='Resume']"))
