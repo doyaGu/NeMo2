@@ -97,6 +97,13 @@ adb logcat -d --pid=$(adb shell pidof -s org.nemo2.plugintest) -s NeMo2.PluginTe
 
 成功时界面和日志显示 `Plugin conflict, rollback and retry passed`。
 
+同一测试包的 `SessionTest` 先运行一个视图，再启动第二个视图。两个场景分别在帧回调中设置 53 位和 64 位精度，在下一次输入回调中检查上帧的精度。连续切换 8 次后，日志应显示 `Independent 53-bit and 64-bit precision passed`。
+
+~~~powershell
+adb shell am start -S -W -n org.nemo2.plugintest/.SessionTest
+adb logcat -d --pid=$(adb shell pidof -s org.nemo2.plugintest) -s NeMo2.SessionTest:I
+~~~
+
 ## 旧项目的显示与资源加载
 
 Android 光栅器在已有的后备分辨率上枚举 32 位和 RGB565 两种逻辑颜色深度。TT 脚本使用驱动提供的模式列表和索引。Android 仍然管理实际 Surface，宿主记录脚本选择，不切换物理屏幕。
