@@ -3,12 +3,13 @@
 
 #include "VCrypt.h"
 
+#include <stdio.h>
 #include <openssl/crypto.h>
 
 class VRijndael : public VCrypt
 {
 public:
-    VRijndael() : m_HasKey(false) {}
+    VRijndael() : m_HasKey(false), m_Encrypting(false) {}
     virtual ~VRijndael() { OPENSSL_cleanse(m_Key, sizeof(m_Key)); }
     virtual void SetKey(const char *key)
     {
@@ -36,15 +37,26 @@ public:
         return Transform(data, size, resultSize, false, true);
     }
 
+    virtual int FileEncrypt(const char *source, const char *destination);
+    virtual int FileEncrypt(const char *data, int size, const char *destination);
+    virtual int FileDecrypt(const char *source, const char *destination);
+    virtual char *FileDecrypt(const char *source, int *resultSize);
+
 private:
     enum
     {
-        BlockSize = 16
+        BlockSize = 16,
+        FileBlockSize = 65536
     };
     unsigned char m_Key[BlockSize];
     bool m_HasKey;
+    bool m_Encrypting;
     int Process(const unsigned char *input, int size, unsigned char *output, const unsigned char *iv, bool encrypt,
                 bool padded);
+    int TransformFile(const char *source, const char *destination, bool encrypt, const char *data = NULL,
+                      int size = 0);
+    bool Transfer(FILE *source, FILE *destination, char *memory, int capacity, int &written, bool encrypt,
+                  const char *data = NULL);
     char *Transform(const char *data, int size, int *resultSize, bool encrypt, bool padded);
 };
 

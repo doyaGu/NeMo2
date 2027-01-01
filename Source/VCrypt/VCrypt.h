@@ -31,6 +31,12 @@ public:
     virtual char *BlockDecrypt(const char *data, int size, int *resultSize) = 0;
     virtual char *PadDecrypt(const char *data, int size, int *resultSize) = 0;
 
+    virtual int FileEncrypt(const char *source, const char *destination) = 0;
+    // Nonempty buffers require a preceding encryption on the same object.
+    virtual int FileEncrypt(const char *data, int size, const char *destination) = 0;
+    virtual int FileDecrypt(const char *source, const char *destination) = 0;
+    virtual char *FileDecrypt(const char *source, int *resultSize) = 0;
+
 protected:
     VCrypt() {}
 

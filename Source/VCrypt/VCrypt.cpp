@@ -65,6 +65,7 @@ char *VRijndael::Transform(const char *data, int size, int *resultSize, bool enc
         delete[] result;
         return NULL;
     }
+    m_Encrypting = encrypt;
     count += prefix;
     result[count] = 0;
     if (resultSize)
