@@ -1,0 +1,100 @@
+5021277F-0C7006AB
+56495254-4F4F4C53
+B	Connect To Server	5021277F-0C7006AB	65536	19	Network/Server	Connects the current composition to a server and ask for modules.	Connect To Server	1	0	1	Virtools
+I	Connect
+O	Connected
+O	Waiting For Answer
+O	Timeout
+O	Error
+O	Connection In Use
+i	Hosts	024D52F1-678223B2	1	<none>
+i	Modules	024D52F1-678223B2	1	<none>
+i	Login	6BD010E2-115617EA	1	Player
+i	Password	6BD010E2-115617EA	1	Player
+o	Connection ID	5A5716FD-44E276D7	2	0
+o	Host	6BD010E2-115617EA	2	<none>
+o	Port	5A5716FD-44E276D7	2	<none>
+o	Error	4C677BD0-190A2FF3	2	0
+o	Client ID	5A5716FD-44E276D7	2	0
+l	Connection Timeout	5A5716FD-44E276D7	3	10000
+57234C44-06093CED
+56495254-4F4F4C53
+B	Connect To Server Secured	57234C44-06093CED	65536	19	Network/Server	Connects the current composition to a server and ask for modules.	Connect To Server Secured	1	0	1	Virtools
+I	Connect
+O	Connected
+O	Waiting For Answer
+O	Timeout
+O	Error
+O	Connection In Use
+i	Hosts	024D52F1-678223B2	1	<none>
+i	Modules	024D52F1-678223B2	1	<none>
+i	Application Identifier	7D8B49DA-70543E08	1	0,0,0,0
+i	Login	6BD010E2-115617EA	1	Player
+i	Password	6BD010E2-115617EA	1	Player
+o	Connection ID	5A5716FD-44E276D7	2	0
+o	Host	6BD010E2-115617EA	2	<none>
+o	Port	5A5716FD-44E276D7	2	<none>
+o	Error	4C677BD0-190A2FF3	2	0
+o	Client ID	5A5716FD-44E276D7	2	0
+l	Connection Timeout	5A5716FD-44E276D7	3	10000
+7B967584-2DD924BF
+56495254-4F4F4C53
+B	Ping	7B967584-2DD924BF	65536	19	Network/Server	ping server.	Ping	1	0	0	Virtools
+I	On
+I	Off
+O	Exit On
+O	Exit Off
+O	Ping
+O	Error
+i	Connection ID	5A5716FD-44E276D7	1	<none>
+i	Timer	47884C3F-432C2C20	1	60000
+o	Ping	47884C3F-432C2C20	2	<none>
+34F01872-10C14C07
+56495254-4F4F4C53
+B	Check Connection	34F01872-10C14C07	65536	19	Network/Server	Check the state of a module connection.	Check Connection	1	0	0	Virtools
+I	In
+O	Out
+O	Connection Closed
+O	Error
+i	Connection ID	5A5716FD-44E276D7	1	<none>
+48A826DF-5483419D
+56495254-4F4F4C53
+B	Get Local Host	48A826DF-5483419D	65536	19	Network/Server	Retrieve the name and the IP of the local computer.	Get Local Host	1	0	0	Virtools
+I	In
+O	Out
+O	Error
+o	Host Name	6BD010E2-115617EA	2	<none>
+o	Host IP	6BD010E2-115617EA	2	<none>
+5C5D0EE8-6A9004D6
+56495254-4F4F4C53
+B	Disconnect From Server	5C5D0EE8-6A9004D6	65536	19	Network/Server	Disconnect from the server.	Disconnect From Server	1	0	0	Virtools
+I	Disconnect
+O	Disconnected
+i	Connection ID	5A5716FD-44E276D7	1	<none>
+42CE3333-311E0058
+56495254-4F4F4C53
+B	Look For LAN Server	42CE3333-311E0058	65536	19	Network/Server	Look For Server On The Local Area Network.	Look For LAN Server	1	0	0	Virtools
+I	On
+I	Off
+O	Out
+O	Server Found
+i	Timeout	54B4422B-730F0F4F	1	0m 5s 0ms
+i	Modules	024D52F1-678223B2	1	<none>
+o	Server Address	6BD010E2-115617EA	2	<none>
+l		54B4422B-730F0F4F	0	0m 0s 0ms
+l	Embedded?	1AD52A8E-5E741920	3	FALSE
+624F61C3-47240C98
+56495254-4F4F4C53
+B	Get Network Traffic	624F61C3-47240C98	65536	19	Network/Server	Get Network Traffic.	Get Network Traffic	1	0	0	Virtools
+I	In
+O	Out
+i	Connection ID	5A5716FD-44E276D7	1	<none>
+o	Data Sent	5A5716FD-44E276D7	2	<none>
+o	Data Received	5A5716FD-44E276D7	2	<none>
+447F291F-485C0196
+56495254-4F4F4C53
+B	Simulate Latency	447F291F-485C0196	65536	19	Network/Server	Simulates network latency	Simulate Latency	1	0	0	Virtools
+I	In
+O	Out
+i	Connection ID	5A5716FD-44E276D7	1	<none>
+i	Latency	54B4422B-730F0F4F	1	<none>
