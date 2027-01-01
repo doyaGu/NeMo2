@@ -22,6 +22,7 @@ cmake_minimum_required(VERSION 3.25)
 project(ModuleComposition NONE)
 list(PREPEND CMAKE_MODULE_PATH "{ENGINE.as_posix()}/cmake")
 include(NeMo2Cache)
+list(PREPEND CMAKE_MODULE_PATH "${{CMAKE_CURRENT_SOURCE_DIR}}")
 include(NeMo2Options)
 function(fixture_module name prefix)
     if (${{prefix}}_BUILD_SHARED)
@@ -48,6 +49,8 @@ file(WRITE "${{CMAKE_BINARY_DIR}}/selection.txt"
     "plugins_tests=${{CKPLUGINS_BUILD_TESTS}}\\n"
     "bb_tests=${{CKBB_BUILD_TESTS}}\\n")
 ''')
+        (self.source / 'FindOpenSSL.cmake').write_text(
+            'add_library(OpenSSL::Crypto INTERFACE IMPORTED)\n')
         sdl = self.source / 'sdl'
         sdl.mkdir()
         (sdl / 'SDL3Config.cmake').write_text('add_library(SDL3::SDL3 INTERFACE IMPORTED)\n')
@@ -56,7 +59,7 @@ file(WRITE "${{CMAKE_BINARY_DIR}}/selection.txt"
         source = self.source / 'Source'
         source.mkdir()
         shutil.copyfile(ENGINE / 'Source/CMakeLists.txt', source / 'CMakeLists.txt')
-        for module, prefix in [('VxMath', 'VXMATH'), ('CK2', 'CK2'), ('NK2', 'CK2')]:
+        for module, prefix in [('VxMath', 'VXMATH'), ('CK2', 'CK2'), ('NK2', 'CK2'), ('VCrypt', 'CK2')]:
             folder = source / module
             folder.mkdir()
             (folder / 'CMakeLists.txt').write_text(f'fixture_module({module} {prefix})\n')
@@ -162,9 +165,15 @@ endforeach()
                 self.assertEqual(set(result['targets'].split(';')),
                                  {'VxMath', 'CK2', 'CK2_3D', *names})
 
+    def test_network_libraries_are_core_targets(self):
+        for name in ('NK2', 'VCrypt'):
+            result = self.configure(name)
+            self.assertEqual(set(result['targets'].split(';')), {'VxMath', 'CK2', name})
+            self.assertNotIn(name, result['supported'].split(';'))
+
     def test_all_selects_the_available_catalogue(self):
         result = self.configure('ALL')
-        expected = set(result['supported'].split(';')) | {'VxMath', 'CK2', 'NK2'}
+        expected = set(result['supported'].split(';')) | {'VxMath', 'CK2', 'NK2', 'VCrypt'}
         if sys.platform != 'win32':
             expected.discard('MidiManager')
         self.assertEqual(set(result['targets'].split(';')), expected)
