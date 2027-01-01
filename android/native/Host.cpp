@@ -657,8 +657,12 @@ extern "C" JNIEXPORT jstring NEMO(nativeAttach)(JNIEnv *env, jclass, jlong handl
     }
     if (ok) ok = session->Attach(width, height, library.CStr(), filename, env, paths);
     if (ok) {
-        __android_log_print(ANDROID_LOG_DEBUG, "NeMo2", "Bound session %u to window %u",
-                            session->serial, SDL_GetWindowID(session->window));
+        CKRenderContext *render = session->render;
+        CK3dEntity *root = render->GetViewpoint();
+        CKMaterial *background = render->GetBackgroundMaterial();
+        __android_log_print(ANDROID_LOG_DEBUG, "NeMo2", "Bound session %u to window %u render=%u root=%u background=%u",
+                            session->serial, SDL_GetWindowID(session->window), render->GetID(),
+                            CKOBJID(root), CKOBJID(background));
         return nullptr;
     }
     jstring error = JavaText(env, SDL_GetError());
