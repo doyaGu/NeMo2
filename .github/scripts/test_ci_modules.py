@@ -84,7 +84,8 @@ set_property(GLOBAL PROPERTY CKRE_RUNTIME_CONFIGS CK2_3D.ini)
             'Managers': '''
 cmake_minimum_required(VERSION 3.25)
 option(CKMANAGERS_BUILD_ALL "" ON)
-foreach(entry "SdlInputManager|SDLINPUT|SDLINPUT" "SdlSoundManager|SDLSOUND|SDLSOUND" "ParameterOperations|PARAMETEROPERATIONS|CKPARAMOP")
+foreach(entry "SdlInputManager|SDLINPUT|SDLINPUT" "SdlSoundManager|SDLSOUND|SDLSOUND" "ParameterOperations|PARAMETEROPERATIONS|CKPARAMOP"
+              "VSManager2|VSMANAGER2|CK2")
     string(REPLACE "|" ";" fields "${entry}")
     list(GET fields 0 name)
     list(GET fields 1 option)
@@ -170,6 +171,11 @@ endforeach()
             result = self.configure(name)
             self.assertEqual(set(result['targets'].split(';')), {'VxMath', 'CK2', name})
             self.assertNotIn(name, result['supported'].split(';'))
+        result = self.configure('VSManager2')
+        self.assertEqual(set(result['targets'].split(';')),
+                         {'VxMath', 'CK2', 'NK2', 'VCrypt', 'VSManager2'})
+        result = self.configure('VSManager2', extra=['-DCMAKE_DISABLE_FIND_PACKAGE_OpenSSL=ON'])
+        self.assertEqual(set(result['targets'].split(';')), {'VxMath', 'CK2', 'NK2', 'VSManager2'})
 
     def test_all_selects_the_available_catalogue(self):
         result = self.configure('ALL')

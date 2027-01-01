@@ -42,6 +42,7 @@ endif ()
 option(CKMANAGERS_BUILD_ALL "Build all available manager plugins" ON)
 option(CKMANAGERS_BUILD_SDLINPUT "Build SdlInputManager" ON)
 option(CKMANAGERS_BUILD_SDLSOUND "Build SdlSoundManager" ON)
+option(CKMANAGERS_BUILD_VSMANAGER2 "Build VSManager2" ON)
 option(CKMANAGERS_BUILD_PARAMETEROPERATIONS "Build ParameterOperations" ON)
 set(CKMANAGERS_TARGET_ARCH "" CACHE STRING "Optional target architecture label used by platform presets")
 
@@ -66,11 +67,17 @@ if (CKMANAGERS_BUILD_ALL OR CKMANAGERS_BUILD_PARAMETEROPERATIONS)
     list(APPEND CKMANAGERS_COMPONENTS ParameterOperations)
 endif ()
 
+if (CKMANAGERS_BUILD_ALL OR CKMANAGERS_BUILD_VSMANAGER2)
+    add_subdirectory(VSManager2)
+    list(APPEND CKMANAGERS_COMPONENTS VSManager2)
+endif ()
+
 if (MSVC)
     foreach (_manager IN ITEMS
             SdlInputManager SdlInputManagerStatic
             SdlSoundManager SdlSoundManagerStatic
-            ParameterOperations ParameterOperationsStatic)
+            ParameterOperations ParameterOperationsStatic
+            VSManager2 VSManager2Static)
         if (TARGET ${_manager})
             set_target_properties(${_manager} PROPERTIES FOLDER "Managers")
         endif ()

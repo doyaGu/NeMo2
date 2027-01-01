@@ -53,7 +53,8 @@ if (MSVC)
     foreach (_mgr IN ITEMS
             SdlInputManager SdlInputManagerStatic
             SdlSoundManager SdlSoundManagerStatic
-            ParameterOperations ParameterOperationsStatic)
+            ParameterOperations ParameterOperationsStatic
+            VSManager2 VSManager2Static)
         _set_vs_folder(${_mgr} "Managers")
     endforeach ()
 endif ()
