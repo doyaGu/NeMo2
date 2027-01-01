@@ -150,8 +150,8 @@ jobs:
         install_root="$RUNNER_TEMP/nemo-vcpkg"
         vcpkg install openssl:x64-osx --x-install-root="$install_root"
         prefix="$install_root/x64-osx"
-        lipo -verify_arch x86_64 "$prefix/lib/libssl.a"
-        lipo -verify_arch x86_64 "$prefix/lib/libcrypto.a"
+        lipo "$prefix/lib/libssl.a" -verify_arch x86_64
+        lipo "$prefix/lib/libcrypto.a" -verify_arch x86_64
         echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
 
     - name: Setup SDL3
