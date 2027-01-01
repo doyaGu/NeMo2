@@ -105,6 +105,8 @@ adb shell am start -S -W -n org.nemo2.plugintest/.SessionTest
 adb logcat -d --pid=$(adb shell pidof -s org.nemo2.plugintest) -s NeMo2.SessionTest:I
 ~~~
 
+启动同一测试包的 `.SurfaceTest` 可验证窗口重绑失败时的错误通知和恢复。一个视图解绑后，另一个视图发送 120 次按键变化。测试检查解绑视图没有收到这些输入，场景拒绝绑定时只执行一次回调，恢复后仍能收到自己的按键。成功时 `NeMo2.SurfaceTest` 输出 `Surface recovery and input isolation passed`。
+
 ## 旧项目的显示与资源加载
 
 Android 光栅器在已有的后备分辨率上枚举 32 位和 RGB565 两种逻辑颜色深度。TT 脚本使用驱动提供的模式列表和索引。Android 仍然管理实际 Surface，宿主记录脚本选择，不切换物理屏幕。

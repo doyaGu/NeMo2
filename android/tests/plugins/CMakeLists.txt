@@ -5,3 +5,7 @@ add_library(plugin_test SHARED PluginTest.cpp SessionTest.cpp)
 target_compile_features(plugin_test PRIVATE cxx_std_17)
 target_include_directories(plugin_test PRIVATE ../../native)
 target_link_libraries(plugin_test PRIVATE nemo2::CK2)
+
+add_library(surface_test SHARED SurfaceTest.cpp)
+target_include_directories(surface_test PRIVATE ../../native)
+target_link_libraries(surface_test PRIVATE nemo2::CK2)

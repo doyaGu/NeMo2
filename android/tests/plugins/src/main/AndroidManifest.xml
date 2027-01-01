@@ -2,5 +2,6 @@
     <application android:label="NeMo2 Plugin Test" android:allowBackup="false">
         <activity android:name="org.nemo2.plugintest.PluginTest" android:exported="true" />
         <activity android:name="org.nemo2.plugintest.SessionTest" android:exported="true" />
+        <activity android:name="org.nemo2.plugintest.SurfaceTest" android:exported="true" />
     </application>
 </manifest>
