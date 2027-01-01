@@ -130,7 +130,9 @@ checkout through `FETCHCONTENT_SOURCE_DIR_GOOGLETEST`.
 ## Module combinations
 
 The optional core libraries `NK2` and `VCrypt` install alongside `VxMath` and `CK2`
-in `Bin/`. Selecting `VCrypt` explicitly requires OpenSSL Crypto.
+in `Bin/`. `VSManager2` selects `NK2` and includes `VCrypt` when OpenSSL is
+available. Selecting `VCrypt` explicitly requires OpenSSL Crypto. The two
+network managers install in `Managers/`.
 
 `VxMath` and `CK2` are always included. Choose the optional modules through
 `NEMO_MODULES`:
