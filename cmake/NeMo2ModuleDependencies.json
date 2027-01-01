@@ -19,6 +19,7 @@
   "WorldEnvironment": ["CK2_3D"],
   "VSManager2": ["NK2"],
   "VS2Embedded": ["VSManager2"],
+  "MultiUserClient": ["CK2_3D", "VSManager2"],
   "physics_RT": ["CK2_3D"],
   "TT_Gravity_RT": ["CK2_3D"],
   "TT_ParticleSystems_RT": ["CK2_3D"],
