@@ -660,31 +660,33 @@ extern "C" JNIEXPORT jlong NEMO(nativeOpen)(JNIEnv *, jclass) {
     return reinterpret_cast<jlong>(currentSession);
 }
 
-extern "C" JNIEXPORT jstring NEMO(nativeAttach)(JNIEnv *env, jclass, jlong handle, jobject surface,
-        jint format, jint width, jint height, jstring module, jstring file, jobjectArray paths) {
+extern "C" JNIEXPORT jstring NEMO(nativeSetWindow)(JNIEnv *env, jclass, jlong handle, jobject surface,
+        jint format, jint width, jint height) {
     Session *session = SelectSession(handle);
     ANativeWindow *native = ANativeWindow_fromSurface(env, surface);
     if (!native) return env->NewStringUTF("Surface unavailable");
-    bool ok = session->SetWindow(native, format, width, height);
+    const bool ok = session->SetWindow(native, format, width, height);
     ANativeWindow_release(native);
+    return ok ? nullptr : JavaText(env, SDL_GetError());
+}
+
+extern "C" JNIEXPORT jstring NEMO(nativeAttach)(JNIEnv *env, jclass, jlong handle, jint width, jint height,
+        jstring module, jstring file, jobjectArray paths) {
+    Session *session = SelectSession(handle);
     XString library, filename;
-    if (ok && !session->context) {
-        if (!ReadJavaText(env, module, library)) ok = SDL_SetError("Invalid library name");
-        else if (!ReadJavaText(env, file, filename)) ok = SDL_SetError("Invalid entry filename");
+    if (!session->context) {
+        if (!ReadJavaText(env, module, library)) return env->NewStringUTF("Invalid library name");
+        if (!ReadJavaText(env, file, filename)) return env->NewStringUTF("Invalid entry filename");
     }
-    if (ok) ok = session->Attach(width, height, library.CStr(), filename, env, paths);
-    if (ok) {
-        CKRenderContext *render = session->render;
-        CK3dEntity *root = render->GetViewpoint();
-        CKMaterial *background = render->GetBackgroundMaterial();
-        __android_log_print(ANDROID_LOG_DEBUG, "NeMo2", "Bound session %u to window %u render=%u root=%u background=%u",
-                            session->serial, SDL_GetWindowID(session->window), render->GetID(),
-                            CKOBJID(root), CKOBJID(background));
-        return nullptr;
-    }
-    jstring error = JavaText(env, SDL_GetError());
-    session->Detach();
-    return error;
+    if (!session->Attach(width, height, library.CStr(), filename, env, paths))
+        return JavaText(env, SDL_GetError());
+    CKRenderContext *render = session->render;
+    CK3dEntity *root = render->GetViewpoint();
+    CKMaterial *background = render->GetBackgroundMaterial();
+    __android_log_print(ANDROID_LOG_DEBUG, "NeMo2", "Bound session %u to window %u render=%u root=%u background=%u",
+                        session->serial, SDL_GetWindowID(session->window), render->GetID(),
+                        CKOBJID(root), CKOBJID(background));
+    return nullptr;
 }
 
 extern "C" JNIEXPORT void NEMO(nativeDetach)(JNIEnv *, jclass, jlong handle) {

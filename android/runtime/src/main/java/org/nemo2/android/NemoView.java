@@ -389,7 +389,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
         DisplayMetrics metrics = getResources().getDisplayMetrics();
         float rate = getDisplay() != null ? getDisplay().getRefreshRate() : 60f;
         worker.post(() -> {
-            if (closed || generation != token || !surface.isValid()) return;
+            if (closed || generation != token) return;
             stopAudio();
             clearInput();
             if (!activity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION,
@@ -404,41 +404,61 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
             SDLActivity.onNativeRotationChanged(SDLActivity.getCurrentRotation());
             SDLActivity.nativeSetScreenResolution(width, height, metrics.widthPixels, metrics.heightPixels,
                     metrics.density, rate);
-            // Retry a failed rebind once. A later Surface can still reuse the session.
-            boolean initial = handle == 0;
-            int attempts = initial ? 1 : 2;
-            String issue = null;
-            for (int attempt = 0; attempt < attempts; ++attempt) {
-                synchronized (surfaceUse) {
-                    if (closed || generation != token || !surface.isValid()) return;
-                    if (handle == 0) handle = nativeOpen();
-                    if (handle == 0) {
-                        fail("NeMo2 startup failed · " + nativeError());
-                        return;
-                    }
-                    issue = nativeAttach(handle, surface, format, width, height, module, filename, paths);
-                }
-                if (issue == null) break;
-                if (attempt + 1 < attempts) Log.w("NeMo2", issue);
-            }
-            if (issue != null) {
-                attached = -1;
-                if (initial) fail(issue);
-                else Log.e("NeMo2", issue);
+            bindSurface(token, surface, format, width, height, true);
+        });
+    }
+
+    private void bindSurface(int token, Surface surface, int format, int width, int height, boolean retry) {
+        final boolean initial = handle == 0;
+        String issue;
+        synchronized (surfaceUse) {
+            if (closed || generation != token) return;
+            if (initial) handle = nativeOpen();
+            if (handle == 0) {
+                fail("NeMo2 startup failed · " + nativeError());
                 return;
             }
-            attached = token;
-            Content kind = Content.values()[nativeContent(handle)];
-            preview = kind != Content.SCENE;
-            activity.runOnUiThread(() -> {
-                if (closed || token != generation || content == kind) return;
-                content = kind;
-                if (onContent != null) onContent.accept(kind);
-            });
-            restore();
-            if (paused) redraw();
-            schedule();
+            issue = surface.isValid() ? nativeSetWindow(handle, surface, format, width, height)
+                                      : "Surface unavailable";
+            // Scene callbacks may change application state. Never replay them on a window retry.
+            if (issue == null) {
+                retry = false;
+                issue = nativeAttach(handle, width, height, module, filename, paths);
+            }
+            if (issue != null) nativeDetach(handle);
+        }
+        if (issue != null) {
+            attached = -1;
+            if (initial) fail(issue);
+            else if (retry) {
+                Log.w("NeMo2", issue);
+                Choreographer.getInstance().postFrameCallback(new Choreographer.FrameCallback() {
+                    @Override public void doFrame(long time) {
+                        bindSurface(token, surface, format, width, height, false);
+                    }
+                });
+            } else {
+                final String reason = issue;
+                Log.e("NeMo2", reason);
+                activity.runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (!closed && generation == token) error.accept(reason);
+                    }
+                });
+            }
+            return;
+        }
+        attached = token;
+        Content kind = Content.values()[nativeContent(handle)];
+        preview = kind != Content.SCENE;
+        activity.runOnUiThread(() -> {
+            if (closed || token != generation || content == kind) return;
+            content = kind;
+            if (onContent != null) onContent.accept(kind);
         });
+        restore();
+        if (paused) redraw();
+        schedule();
     }
 
     private void unbind(boolean finish, boolean retain) {
@@ -807,7 +827,8 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
 
     private static native long nativeOpen();
     private static native String nativeError();
-    private static native String nativeAttach(long handle, Surface surface, int format, int width, int height,
+    private static native String nativeSetWindow(long handle, Surface surface, int format, int width, int height);
+    private static native String nativeAttach(long handle, int width, int height,
                                                String module, String file, String[] paths);
     private static native void nativeDetach(long handle);
     private static native void nativeClose(long handle);
