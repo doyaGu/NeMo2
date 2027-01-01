@@ -130,8 +130,8 @@ def classify(paths):
             else:
                 whole_modules.add(owner)
             if owner == 'ivp':
-                modules.add('bb:physics_RT')
-                whole_modules.add('bb:physics_RT')
+                modules.update(('bb:physics_RT', 'bb:Physics'))
+                whole_modules.update(('bb:physics_RT', 'bb:Physics'))
             build |= '/tests/' not in path and '/test/' not in path
             resources_only = False
             layout |= path.endswith(('.cmake', 'CMakeLists.txt', '.gitmodules'))
