@@ -412,7 +412,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
                         fail("NeMo2 startup failed · " + nativeError());
                         return;
                     }
-                    issue = nativeAttach(handle, surface, width, height, module, filename, paths);
+                    issue = nativeAttach(handle, surface, format, width, height, module, filename, paths);
                 }
                 if (issue == null) break;
                 if (attempt + 1 < attempts) Log.w("NeMo2", issue);
@@ -803,7 +803,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
 
     private static native long nativeOpen();
     private static native String nativeError();
-    private static native String nativeAttach(long handle, Surface surface, int width, int height,
+    private static native String nativeAttach(long handle, Surface surface, int format, int width, int height,
                                                String module, String file, String[] paths);
     private static native void nativeDetach(long handle);
     private static native void nativeClose(long handle);

@@ -48,6 +48,22 @@ def patch_window(source):
         }""")
 
 
+def patch_video(source):
+    # SurfaceHolder reports the new size of one embedded window. SDL's
+    # Android_SendResize uses the global SDLActivity window dimensions.
+    create = "static SDL_VideoDevice *Android_CreateDevice(void)"
+    source = replace_once(source, create, """static void Android_SetWindowSize(SDL_VideoDevice *_this, SDL_Window *window)
+{
+    if (window != Android_Window) {
+        SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESIZED, window->pending.w, window->pending.h);
+    }
+}
+
+""" + create)
+    title = "    device->SetWindowTitle = Android_SetWindowTitle;"
+    return replace_once(source, title, title + "\n    device->SetWindowSize = Android_SetWindowSize;")
+
+
 def patch_acquire(source):
     # SDL_AcquireGPUSwapchainTexture checks the in-flight fence without
     # waiting, but upstream still passes infinite timeout to the WSI.
@@ -139,6 +155,7 @@ def prepare(output, archive):
             package.extractall(staging, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
         root = Path(staging) / target.name
         for name, patch in (("video/android/SDL_androidwindow.c", patch_window),
+                            ("video/android/SDL_androidvideo.c", patch_video),
                             ("gpu/vulkan/SDL_gpu_vulkan.c", patch_vulkan)):
             file = root / "src" / name
             file.write_bytes(patch(file.read_text(encoding="utf-8")).encode("utf-8"))

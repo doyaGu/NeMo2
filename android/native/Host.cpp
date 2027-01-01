@@ -159,6 +159,7 @@ struct Session {
     Diagnostics diagnostics;
     const unsigned int serial = ++nextSession;
     SDL_Window *window = nullptr;
+    int windowFormat = 0;
     CKSdlGpuWindowStatus windowStatus;
     SDL_PropertiesID gpuCache = SDL_CreateProperties();
     CKContext *context = nullptr;
@@ -360,7 +361,16 @@ struct Session {
         }
     }
 
-    bool SetWindow(ANativeWindow *native, int width, int height) {
+    bool SetWindow(ANativeWindow *native, int format, int width, int height) {
+        // Compare the holder format. Vulkan can change the native buffer format.
+        if (attached && windowFormat == format &&
+            SDL_GetPointerProperty(SDL_GetWindowProperties(window),
+                                   SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr) == native) {
+            SuspendView();
+            if (SDL_SetWindowSize(window, width, height) && render->Resize(0, 0, width, height) == CK_OK)
+                return true;
+        }
+
         if (!Detach()) return false;
         SDL_PropertiesID props = SDL_CreateProperties();
         if (!props) return false;
@@ -372,6 +382,7 @@ struct Session {
         SDL_DestroyProperties(props);
         windowStatus = {};
         if (!window) return false;
+        windowFormat = format;
         SDL_PropertiesID properties = SDL_GetWindowProperties(window);
         SDL_SetPointerProperty(properties, CKSDL_GPU_WINDOW_STATUS_PROPERTY, &windowStatus);
         SDL_SetNumberProperty(properties, "NeMo2.GPUCache", gpuCache);
@@ -633,11 +644,11 @@ extern "C" JNIEXPORT jlong NEMO(nativeOpen)(JNIEnv *, jclass) {
 }
 
 extern "C" JNIEXPORT jstring NEMO(nativeAttach)(JNIEnv *env, jclass, jlong handle, jobject surface,
-        jint width, jint height, jstring module, jstring file, jobjectArray paths) {
+        jint format, jint width, jint height, jstring module, jstring file, jobjectArray paths) {
     Session *session = Get(handle);
     ANativeWindow *native = ANativeWindow_fromSurface(env, surface);
     if (!native) return env->NewStringUTF("Surface unavailable");
-    bool ok = session->SetWindow(native, width, height);
+    bool ok = session->SetWindow(native, format, width, height);
     ANativeWindow_release(native);
     XString library, filename;
     if (ok && !session->context) {

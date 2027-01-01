@@ -115,6 +115,7 @@ Android 宿主使用系统 AudioFocusRequest。第一次检测到 CK 播放才�
 | 发生的事件 | 由谁持有状态 | 返回时的行为 |
 | --- | --- | --- |
 | Home、锁屏、切换应用，进程仍在 | 当前视图所持的原生 Session | 暂停和恢复调度，清理旧触点，保留原有 CKContext、IVP 世界和调试状态 |
+| 同一原生窗口调整尺寸，Surface 格式不变 | 同一 Session | 更新该窗口的 SDL 尺寸和交换链，调用 CKRenderContext::Resize，保留渲染设备 |
 | Surface 被回收、原生窗口被替换或格式改变 | 同一 Session | 由 CKRenderManager 解绑旧窗口，再将原渲染上下文绑定到新窗口。暂停的视图只重绘 |
 | 配置变化导致 Activity 重建 | Android 的非配置实例对象 | 旧视图等本窗口操作结束，原生解绑和实例交接按顺序在引擎线程进行。新 Activity 接手同一个原生实例，重建控件和监听器 |
 | 系统回收进程后恢复任务 | Android 的 Bundle、应用存档和可选检查点 | 校验项目版本及入口，在新进程打开同一项目并恢复暂停标志。原生内存已失效 |
