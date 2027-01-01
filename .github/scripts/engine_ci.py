@@ -137,6 +137,13 @@ def classify(paths):
             layout |= path.endswith(('.cmake', 'CMakeLists.txt', '.gitmodules'))
             if '/tests/' not in path and '/test/' not in path:
                 checks.add('NumericalIsolation')
+        elif path.startswith(('Source/NK2/', 'Source/VCrypt/', 'Source/Managers/VSManager2/', 'Source/Managers/VS2Embedded/')):
+            modules.add('bb:MultiUserClient')
+            whole_modules.add('bb:MultiUserClient')
+            build = True
+            resources_only = False
+            layout |= path.endswith(('CMakeLists.txt', '.cmake'))
+            checks.add('NumericalIsolation')
         elif path.startswith('Source/Managers/'):
             build = True
             resources_only = False

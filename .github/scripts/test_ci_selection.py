@@ -27,6 +27,13 @@ class SelectionTest(unittest.TestCase):
             self.assertEqual(result['modules'], [])
         self.assertEqual(classify(['android/README.md'])['scripts'], [])
 
+    def test_network_libraries_select_multiuser_tests(self):
+        for path in ('Source/NK2/VNKSocket.cpp', 'Source/VCrypt/VCryptFile.cpp',
+                     'Source/Managers/VSManager2/VSManager2.cpp', 'Source/Managers/VS2Embedded/VSServer2.cpp'):
+            scope = classify([path])
+            self.assertTrue(scope['build'])
+            self.assertIn('bb:MultiUserClient', scope['modules'])
+
     def test_parameter_operations_select_only_their_own_suite(self):
         scope = classify(['Source/Managers/ParameterOperations/ParameterOperationFunctions.cpp'])
         self.assertEqual(scope['modules'], ['paramops'])
