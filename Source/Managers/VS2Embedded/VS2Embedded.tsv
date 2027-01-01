@@ -1,0 +1,44 @@
+23ED233A-0E0A09AF
+56495254-4F4F4C53
+B	Start Embedded Server	23ED233A-0E0A09AF	65536	19	Network/Embedded Server	Start an embedded server.	Start Embedded Server	1	0	0	Virtools
+I	Start
+O	Running
+O	Error
+i	IP	6BD010E2-115617EA	1	<none>
+i	Port	5A5716FD-44E276D7	1	18005
+i	Max. clients	5A5716FD-44E276D7	1	32
+o	ServerAddress	6BD010E2-115617EA	2	<none>
+o	Max. clients	5A5716FD-44E276D7	2	32
+72AC2009-40627DDE
+56495254-4F4F4C53
+B	Stop Embedded Server	72AC2009-40627DDE	65536	19	Network/Embedded Server	Stop an embedded server.	Stop Embedded Server	1	0	0	Virtools
+I	Stop
+O	Stopped
+598F4E50-694A6B9B
+56495254-4F4F4C53
+B	Is Embedded Server Running	598F4E50-694A6B9B	65536	19	Network/Embedded Server	Check if an embedded server is running.	Is Embedded Server Running	1	0	0	Virtools
+I	In
+O	True
+O	False
+70DB7142-378F10A1
+56495254-4F4F4C53
+B	Get Network Interfaces	70DB7142-378F10A1	65536	19	Network/Embedded Server	Fills an array with information about available network interfaces.	Get Network Interfaces	1	0	0	Virtools
+I	In
+O	Out
+i	Array	024D52F1-678223B2	1	<none>
+20715D06-19FB656C
+56495254-4F4F4C53
+B	Connect To Embedded Server	20715D06-19FB656C	65536	19	Network/Embedded Server	Connects the current composition to an embedded server.	Connect To Embedded Server	1	0	1	Virtools
+I	Connect
+O	Connected
+O	Waiting For Answer
+O	Timeout
+O	Error
+O	Connection In Use
+i	Host	6BD010E2-115617EA	1	<none>
+o	Connection ID	5A5716FD-44E276D7	2	0
+o	Host	6BD010E2-115617EA	2	<none>
+o	Port	5A5716FD-44E276D7	2	<none>
+o	Error	4C677BD0-190A2FF3	2	0
+o	Client ID	5A5716FD-44E276D7	2	0
+l	Connection Timeout	5A5716FD-44E276D7	3	10000
