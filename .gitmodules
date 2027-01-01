@@ -30,3 +30,19 @@
 	path = Source/Managers/SdlSoundManager
 	url = https://github.com/doyaGu/SdlSoundManager.git
 	branch = sdl
+[submodule "NK2"]
+	path = Source/NK2
+	url = https://github.com/doyaGu/NK2.git
+	branch = main
+[submodule "VCrypt"]
+	path = Source/VCrypt
+	url = https://github.com/doyaGu/VCrypt.git
+	branch = main
+[submodule "VSManager2"]
+	path = Source/Managers/VSManager2
+	url = https://github.com/doyaGu/VSManager2.git
+	branch = main
+[submodule "VS2Embedded"]
+	path = Source/Managers/VS2Embedded
+	url = https://github.com/doyaGu/VS2Embedded.git
+	branch = main
