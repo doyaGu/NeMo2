@@ -129,13 +129,16 @@ checkout through `FETCHCONTENT_SOURCE_DIR_GOOGLETEST`.
 
 ## Module combinations
 
+The optional core libraries `NK2` and `VCrypt` install alongside `VxMath` and `CK2`
+in `Bin/`. Selecting `VCrypt` explicitly requires OpenSSL Crypto.
+
 `VxMath` and `CK2` are always included. Choose the optional modules through
 `NEMO_MODULES`:
 
 - `AUTO` keeps the existing defaults and granular module-enable options.
 - `ALL` enables the available catalogue, excluding Windows-only MIDI on other
   platforms.
-- `NONE` or an empty value includes only the two core libraries.
+- `NONE` or an empty value includes only `VxMath` and `CK2`.
 - A semicolon-separated list selects modules by their existing CMake target
   names, such as `CK2_3D`, `CKSdlGpuRasterizer`, `SdlInputManager`,
   `ParameterOperations`, `VirtoolsLoader`, `ImageReader`, `Logics`, or
