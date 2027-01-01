@@ -42,6 +42,7 @@ endif ()
 option(CKMANAGERS_BUILD_ALL "Build all available manager plugins" ON)
 option(CKMANAGERS_BUILD_SDLINPUT "Build SdlInputManager" ON)
 option(CKMANAGERS_BUILD_SDLSOUND "Build SdlSoundManager" ON)
+option(CKMANAGERS_BUILD_VS2EMBEDDED "Build VS2Embedded" ON)
 option(CKMANAGERS_BUILD_VSMANAGER2 "Build VSManager2" ON)
 option(CKMANAGERS_BUILD_PARAMETEROPERATIONS "Build ParameterOperations" ON)
 set(CKMANAGERS_TARGET_ARCH "" CACHE STRING "Optional target architecture label used by platform presets")
@@ -67,9 +68,14 @@ if (CKMANAGERS_BUILD_ALL OR CKMANAGERS_BUILD_PARAMETEROPERATIONS)
     list(APPEND CKMANAGERS_COMPONENTS ParameterOperations)
 endif ()
 
-if (CKMANAGERS_BUILD_ALL OR CKMANAGERS_BUILD_VSMANAGER2)
+if (CKMANAGERS_BUILD_ALL OR CKMANAGERS_BUILD_VSMANAGER2 OR CKMANAGERS_BUILD_VS2EMBEDDED)
     add_subdirectory(VSManager2)
     list(APPEND CKMANAGERS_COMPONENTS VSManager2)
+endif ()
+
+if (CKMANAGERS_BUILD_ALL OR CKMANAGERS_BUILD_VS2EMBEDDED)
+    add_subdirectory(VS2Embedded)
+    list(APPEND CKMANAGERS_COMPONENTS VS2Embedded)
 endif ()
 
 if (MSVC)
@@ -77,7 +83,7 @@ if (MSVC)
             SdlInputManager SdlInputManagerStatic
             SdlSoundManager SdlSoundManagerStatic
             ParameterOperations ParameterOperationsStatic
-            VSManager2 VSManager2Static)
+            VSManager2 VSManager2Static VS2Embedded VS2EmbeddedStatic)
         if (TARGET ${_manager})
             set_target_properties(${_manager} PROPERTIES FOLDER "Managers")
         endif ()

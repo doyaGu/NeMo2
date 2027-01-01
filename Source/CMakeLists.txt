@@ -54,7 +54,7 @@ if (MSVC)
             SdlInputManager SdlInputManagerStatic
             SdlSoundManager SdlSoundManagerStatic
             ParameterOperations ParameterOperationsStatic
-            VSManager2 VSManager2Static)
+            VSManager2 VSManager2Static VS2Embedded VS2EmbeddedStatic)
         _set_vs_folder(${_mgr} "Managers")
     endforeach ()
 endif ()
