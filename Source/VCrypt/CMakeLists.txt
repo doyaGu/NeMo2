@@ -27,3 +27,12 @@ if(NEMO_RUNTIME_CK2_BUILD_STATIC)
 endif()
 
 install(FILES VCrypt.h Base64.h DESTINATION include COMPONENT Development)
+
+if(BUILD_TESTING AND TARGET VCrypt AND NOT CMAKE_CROSSCOMPILING)
+    add_executable(vcrypt_files tests/FileTests.cpp)
+    target_compile_features(vcrypt_files PRIVATE cxx_std_17)
+    target_compile_definitions(vcrypt_files PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_link_libraries(vcrypt_files PRIVATE VCrypt)
+    set_target_properties(vcrypt_files PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+    add_test(NAME vcrypt_files COMMAND vcrypt_files)
+endif()
