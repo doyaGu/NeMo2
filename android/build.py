@@ -19,7 +19,7 @@ SRC = ROOT.parent / 'Source'
 ABI = 'arm64-v8a'
 NDK = os.environ.get('NEMO_ANDROID_NDK_VERSION', '28.0.12674087')
 API = 29
-MODULES = 'CKSdlGpuRasterizer;SdlInputManager;SdlSoundManager;ParameterOperations;VirtoolsLoader;ImageReader;WavReader;AVIReader;3DTrans;BuildingBlocksAddons1;Cameras;Characters;Collision;Controllers;Grids;Interface;Lights;Logics;Materials;MeshModifiers;Narratives;Sounds;Visuals;WorldEnvironment;physics_RT;Physics;MultiUserClient;TT_DatabaseManager_RT;TT_Gravity_RT;TT_InterfaceManager_RT;TT_ParticleSystems_RT;TT_Toolbox_RT'
+MODULES = 'CKSdlGpuRasterizer;SdlInputManager;SdlSoundManager;ParameterOperations;VirtoolsLoader;ImageReader;WavReader;AVIReader;3DTrans;BuildingBlocksAddons1;Cameras;Characters;Collision;Controllers;Grids;Interface;Lights;Logics;Materials;MeshModifiers;Narratives;Sounds;Visuals;WorldEnvironment;Physics;MultiUserClient'
 WINDOWS = os.name == 'nt'
 JDK = Path(os.environ.get('JAVA_HOME', '')) / 'bin'
 
@@ -48,6 +48,15 @@ def configure(src, dst, ndk, *options):
         '-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384', *options)
 
 
+def excluded_modules(apps):
+    names = set()
+    for app in apps:
+        excluded = app / 'engine-excludes.txt'
+        if excluded.is_file():
+            names.update(line for line in excluded.read_text(encoding='utf8').split() if line)
+    return names
+
+
 def native(options, sdl, ndk):
     out = options.out
     prefix = out / 'prefix'
@@ -56,9 +65,10 @@ def native(options, sdl, ndk):
               '-DSDL_ANDROID_JAR=OFF', '-DSDL_TEST_LIBRARY=OFF', '-DSDL_STATIC=OFF',
               '-DSDL_SHARED=ON', '-DSDL_INSTALL=ON')
     run('cmake', '--build', sdl_build, '--parallel', options.jobs, '--target', 'install')
+    modules = ';'.join(name for name in MODULES.split(';') if name not in options.excluded_modules)
     configure(ROOT.parent, out / 'engine', ndk, '-DSDL3_DIR=' + (prefix / 'lib/cmake/SDL3').as_posix(),
               '-DVXMATH_FONT_DIR=' + (options.fonts.as_posix() if options.fonts else ''),
-              '-DBUILD_TESTING=OFF', '-DNEMO_MODULES=' + MODULES, '-DNEMO_ANDROID_HOST=ON',
+              '-DBUILD_TESTING=OFF', '-DNEMO_MODULES=' + modules, '-DNEMO_ANDROID_HOST=ON',
               '-DNEMO_X87=' + (options.x87 or 'AUTO'),
               '-DCK2_ENABLE_RUNTIME_SNAPSHOT=' + ('ON' if options.runtime_snapshot else 'OFF'))
     run('cmake', '--build', out / 'engine', '--parallel', options.jobs)
@@ -120,6 +130,9 @@ def make_sdk(out, runtime, libs, fonts, manifest):
     sdk = out / 'nemo2.aar'
     with ZipFile(sdk, 'w', ZIP_DEFLATED) as aar:
         aar.write(out / 'engine/android/nemo2-config.cmake', 'nemo2-config.cmake')
+        for name in ('CKBBModule.cmake', 'CKBBTests.cmake'):
+            aar.write(SRC / 'BuildingBlocks/cmake' / name, 'cmake/' + name)
+        aar.write(ROOT.parent / 'cmake/NeMo2IVP.cmake', 'cmake/NeMo2IVP.cmake')
         aar.write(runtime, 'classes.jar')
         aar.writestr('AndroidManifest.xml', '<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
                      'package="org.nemo2.android"><uses-sdk android:minSdkVersion="29"/>'
@@ -148,14 +161,6 @@ def make_sdk(out, runtime, libs, fonts, manifest):
             inc = prefix + 'include/'
             if name == 'nemo_android':
                 aar.write(ROOT / 'native/NemoAndroid.h', inc + 'NemoAndroid.h')
-                if any(p.name == 'libphysics_RT.so' for p in libs):
-                    for header in ('PhysicsSnapshot.h', 'PhysicsState.h'):
-                        if header == 'PhysicsSnapshot.h' and not snapshot:
-                            continue
-                        aar.write(SRC / 'BuildingBlocks/physics_RT' / header, inc + 'physics_RT/' + header)
-                if 'libTT_InterfaceManager_RT.so' in [p.name for p in libs]:
-                    for header in (SRC / 'BuildingBlocks/TT_InterfaceManager_RT').glob('*.h'):
-                        aar.write(header, inc + 'TT_InterfaceManager_RT/' + header.name)
             elif name == 'SDL3':
                 archive_headers(aar, inc, out / 'prefix/include')
             else:
@@ -267,6 +272,8 @@ def main():
                         help='Select the engine arithmetic mode (default AUTO)')
     parser.add_argument('--runtime-snapshot', action='store_true', help='Build experimental CK2 and IVP snapshots')
     opts = parser.parse_args()
+    opts.app = opts.app or [ROOT / 'sample']
+    opts.excluded_modules = excluded_modules(opts.app)
     if opts.release_version is not None:
         version_code(opts.release_version)
     if opts.package_only and opts.runtime_snapshot:
@@ -301,6 +308,9 @@ def main():
     cmake = out / 'engine/android'
     plugins = re.findall(r'"([^"]+)"', (cmake / 'Modules.inc').read_text())
     libraries = [Path(line) for line in (cmake / 'libraries.txt').read_text().splitlines()]
+    conflicts = {path.name for path in libraries} & {f'lib{name}.so' for name in opts.excluded_modules}
+    if conflicts:
+        parser.error('Rebuild the SDK without excluded application modules: ' + ', '.join(sorted(conflicts)))
     libraries.append(llvm / 'sysroot/usr/lib/aarch64-linux-android/libc++_shared.so')
     sample = out / 'engine/lib/libnemo_example.so'
     with tempfile.TemporaryDirectory(dir=out) as temp:
@@ -323,7 +333,7 @@ def main():
         stripped_sample = work / 'sdk-sample' / sdk_sample.name
         run(executable(llvm / 'bin', 'llvm-strip'), '--strip-unneeded', '-o', stripped_sample, sdk_sample)
         verify_elf(llvm, libs + [stripped_sample], plugins)
-        for app in opts.app or [ROOT / 'sample']:
+        for app in opts.app:
             extra = [work / sample.name] if app.resolve() == ROOT / 'sample' else []
             if (app / 'CMakeLists.txt').exists():
                 # Package only targets from this build, never old shared objects.

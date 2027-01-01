@@ -39,16 +39,20 @@ foreach (path IN LISTS paths)
     file(RELATIVE_PATH engine_path "${TEST_ENGINE_SOURCE_DIR}" "${TEST_SOURCE_DIR}/${path}")
     if (engine_path MATCHES "^Source/VxMath/")
         set(backend_pattern "IVP_[A-Za-z0-9_]+|ivp_[A-Za-z0-9_]+|ivu_[A-Za-z0-9_]+")
-    elseif (engine_path MATCHES "^Source/BuildingBlocks/physics_RT/ivp/")
+    elseif (engine_path MATCHES "^Source/BuildingBlocks/Physics/ivp/" OR
+            (TEST_GAME_IVP_DIR AND path MATCHES "^${TEST_GAME_IVP_DIR}/"))
         set(backend_pattern "NEMO_[A-Za-z0-9_]+|VXMATH_[A-Za-z0-9_]+|Vx[A-Z][A-Za-z0-9_]*|vx_softfloat|vx_[A-Za-z0-9_]*scalar[A-Za-z0-9_]*")
     else ()
         set(backend_pattern "${math_backend}|${ivp_backend}|${shared_backend}")
     endif ()
     file(READ "${TEST_SOURCE_DIR}/${path}" source)
-    if (engine_path STREQUAL "cmake/NeMo2Options.cmake")
+    if (engine_path STREQUAL "cmake/NeMo2IVP.cmake")
         # The aggregator can set IVP's two public mode options.
         string(REGEX REPLACE "set\\(IVP_X87_ARITHMETIC(_TRANSCENDENTAL)? " "set(" source "${source}")
     endif ()
+    # Slerp's public precision argument does not expose the arithmetic backend.
+    string(REGEX REPLACE "(Slerp\\([^\r\n]*,)[ \t]*VXFLOAT_PRECISION_24([ \t]*\\))"
+            "\\1 0\\2" source "${source}")
     if (source MATCHES "(^|[^A-Za-z0-9_])(${backend_pattern})([^A-Za-z0-9_]|$)")
         list(APPEND issues "${path}: ${CMAKE_MATCH_2}")
     endif ()

@@ -10,6 +10,9 @@ include(GNUInstallDirs)
 include(NeMo2Cache)
 include(NeMo2Options)
 
+# Host applications may add building blocks after initializing NeMo2.
+include(Source/BuildingBlocks/cmake/CKBBModule.cmake)
+
 if (PROJECT_IS_TOP_LEVEL)
     include(NeMo2Project)
     include(NeMo2Compiler)

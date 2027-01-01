@@ -18,19 +18,6 @@ After updating, run `git submodule sync --recursive` and
 `git submodule update --init --recursive`. Build from the pinned revisions;
 `--remote` selects newer module commits and changes the assembled engine.
 
-The `physics_RT` sources live in a nested submodule under
-`Source/BuildingBlocks/physics_RT`. That repository pins its own `ivp`
-submodule. When upgrading a checkout that still tracks physics as ordinary
-files, deinitialize the old IVP checkout before updating the pinned
-BuildingBlocks revision:
-
-```bash
-git -C Source/BuildingBlocks submodule deinit -- physics_RT/ivp
-git pull --ff-only
-git submodule sync --recursive
-git submodule update --init --recursive
-```
-
 The configure matrix is `<platform>-<mode>`:
 
 | Platform | Architectures |
@@ -106,7 +93,7 @@ the platform, architecture, linkage and the selected modules.
 | `BUILD_TESTING` | `ON` | Register aggregator checks through CTest |
 
 Existing module options such as `CKRE_BUILD_TESTS`, `VXMATH_BUILD_STATIC`, and
-`CKBB_BUILD_physics_RT` remain available. `AUTO` leaves module-enable options
+`CKBB_BUILD_Physics` remain available. `AUTO` leaves module-enable options
 authoritative; an explicit module list controls those switches. Other module
 cache values take precedence over aggregator defaults. Engine tests select the additional static
 libraries needed to access internal CK2 and render-engine functions.
@@ -144,7 +131,7 @@ network managers install in `Managers/`.
 - A semicolon-separated list selects modules by their existing CMake target
   names, such as `CK2_3D`, `CKSdlGpuRasterizer`, `SdlInputManager`,
   `ParameterOperations`, `VirtoolsLoader`, `ImageReader`, `Logics`, or
-  `TT_InterfaceManager_RT`. Use `Materials` for the `Materials-Textures` directory.
+  `Interface`. Use `Materials` for the `Materials-Textures` directory.
 
 ```bash
 # Core libraries only; SDL3 remains a platform dependency.
@@ -160,9 +147,8 @@ cmake -S . -B build/static-logic -G Ninja -DNEMO_BUILD_STATIC=ON \
 ```
 
 Runtime dependencies are declared in `cmake/NeMo2ModuleDependencies.json` and
-resolved recursively. For example, `TT_ParticleSystems_RT` adds `CK2_3D`,
-`Sounds` adds `SdlSoundManager`, and `TT_Toolbox_RT` adds rendering, input and
-sound modules. Selecting a renderer-dependent behavior does not select a GPU
+resolved recursively. For example, `ParticleSystems` adds `CK2_3D`,
+`Sounds` adds `SdlSoundManager`, and `Controllers` adds rendering and input. Selecting a renderer-dependent behavior does not select a GPU
 rasterizer. Both `CKGLRasterizer` and `CKSdlGpuRasterizer` independently add
 `CK2_3D`. Choose one of these CMake arguments for a rendering-only build.
 
@@ -377,7 +363,7 @@ BB test dependencies are declared in `cmake/NeMo2BBTestDependencies.json`.
 The TT InterfaceManager tests require only CK2's static runtime; they do not
 enable or link a render-engine static library.
 Building blocks and readers are selected individually: changing
-`TT_InterfaceManager_RT` does not register the physics or other BB tests, and
+`Interface` does not register the physics or other BB tests, and
 changing `AVIReader` does not register the other readers' tests. Module-wide
 selections remain available for shared build changes. Verified core test-only
 edits build and run the corresponding executables rather than the entire suite.
@@ -406,7 +392,7 @@ To run a single CTest case whose name matches its executable target, specify
 gh workflow run test.yml -f modules=renderengine -f target=sdl-linux-arm64-static -f test-name=sdl_gpu_ffp_pixel_tests
 ```
 
-Use `modules=bb:TT_InterfaceManager_RT` or `modules=plugin:AVIReader` to request
+Use `modules=bb:Interface` or `modules=plugin:AVIReader` to request
 one component; comma-separated selections are supported. The CMake filters
 `CKBB_TEST_MODULES` and `CKPLUGINS_TEST_MODULES` accept semicolon-separated module
 names. Their empty defaults retain the existing complete module test suites.

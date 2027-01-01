@@ -14,7 +14,7 @@ OWNERS = {
     'vxmath': 'Source/VxMath', 'ck2': 'Source/CK2',
     'renderengine': 'Source/RenderEngine', 'plugins': 'Source/Plugins',
     'buildingblocks': 'Source/BuildingBlocks',
-    'ivp': 'Source/BuildingBlocks/physics_RT/ivp',
+    'ivp': 'Source/BuildingBlocks/Physics/ivp',
     'paramops': 'Source/Managers/ParameterOperations',
 }
 CHECKS = ['NumericalIsolation', 'NumericalIsolationRules', 'NeMo2Subproject',
@@ -130,8 +130,8 @@ def classify(paths):
             else:
                 whole_modules.add(owner)
             if owner == 'ivp':
-                modules.update(('bb:physics_RT', 'bb:Physics'))
-                whole_modules.update(('bb:physics_RT', 'bb:Physics'))
+                modules.add('bb:Physics')
+                whole_modules.add('bb:Physics')
             build |= '/tests/' not in path and '/test/' not in path
             resources_only = False
             layout |= path.endswith(('.cmake', 'CMakeLists.txt', '.gitmodules'))

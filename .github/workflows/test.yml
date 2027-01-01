@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       modules:
-        description: "changed, all, module, bb:TT_InterfaceManager_RT, plugin:AVIReader (comma-separated)"
+        description: "changed, all, module, bb:Interface, plugin:AVIReader (comma-separated)"
         type: string
         default: changed
       test-name:

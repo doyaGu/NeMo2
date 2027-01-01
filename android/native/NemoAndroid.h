@@ -23,10 +23,38 @@ using NemoGetScene = const NemoScene *(*)();
 
 // Optional APK-supplied composition hook. No code is loaded from project data.
 class CKLevel;
+enum NemoProjectAction {
+    NEMO_PROJECT_CONTINUE,
+    NEMO_PROJECT_EXIT,
+    NEMO_PROJECT_RESTART,
+    NEMO_PROJECT_LOAD,
+};
+
+struct NemoProjectSetting {
+    const char *section;
+    const char *name;
+    const char *type;
+    bool hasValue;
+    char value[256];
+};
+
+// The host calls project hooks on the SDL thread. Returned paths are copied
+// immediately. Session state is destroyed before its CKContext.
+struct NemoProjectHooks {
+    const char *const *plugins; // Null-terminated APK library names.
+    bool (*create)(CKContext *, CKRenderContext *, const char *file, const char *saves, void **);
+    void (*destroy)(void *);
+    NemoProjectAction (*poll)(void *, const char **file);
+    int (*settingCount)(void *);
+    bool (*readSetting)(void *, int index, NemoProjectSetting *);
+    bool (*writeSetting)(void *, int index, const char *value);
+};
+
 struct NemoProject {
     uint32_t size;
     uint32_t version;
     bool (*beforeLaunch)(CKLevel *, const char *filename);
+    const NemoProjectHooks *hooks;
 };
 constexpr uint32_t NEMO_PROJECT_VERSION = 1;
 using NemoGetProject = const NemoProject *(*)();

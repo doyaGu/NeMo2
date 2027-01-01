@@ -75,10 +75,9 @@ public final class PlayerActivity extends ProjectActivity {
         });
         bar.addView(button("Objects", () -> view.inspect(text -> report(file.getName(), text))));
         bar.addView(button("Project", () -> new AlertDialog.Builder(this).setTitle(file.getName())
-                .setItems(new String[]{"Script settings", "Loaded plugins", "Diagnostics", "Reopen"}, (dialog, index) -> {
-                    if (index == 0) settings();
-                    else if (index == 1) view.inspectPlugins(text -> report("Loaded plugins", text));
-                    else if (index == 2) view.inspectDiagnostics(text -> report("Diagnostics", text));
+                .setItems(new String[]{"Loaded plugins", "Diagnostics", "Reopen"}, (dialog, index) -> {
+                    if (index == 0) view.inspectPlugins(text -> report("Loaded plugins", text));
+                    else if (index == 1) view.inspectDiagnostics(text -> report("Diagnostics", text));
                     else confirmRestart();
                 }).show()));
         bar.addView(button("Exit", () -> home(null)));
@@ -105,30 +104,6 @@ public final class PlayerActivity extends ProjectActivity {
         new AlertDialog.Builder(this).setTitle("Reopen project?")
                 .setMessage("Reopen to apply startup settings. You will lose unsaved progress.")
                 .setNegativeButton("Later", null).setPositiveButton("Reopen", (d, i) -> restartProject()).show();
-    }
-
-    private void settings() {
-        view.inspectSettings(items -> {
-            if (items.length == 0) {
-                Toast.makeText(this, "Scripts have not requested any settings yet.", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            String[] rows = new String[items.length];
-            for (int i = 0; i < items.length; ++i) {
-                NemoView.ProjectSetting item = items[i];
-                rows[i] = item.name + "  ·  " + item.type + "  ·  " +
-                        (item.value == null ? "No value" : item.value) + "\n" + item.section;
-            }
-            new AlertDialog.Builder(this).setTitle("Script settings").setItems(rows, (d, i) -> {
-                NemoView.ProjectSetting item = items[i];
-                String type = item.type.equals("bool") ? "0 / 1" : item.type;
-                view.promptText(item.name + "  ·  " + type, item.value == null ? "" : item.value, 255,
-                        value -> view.writeSetting(item, value, ok -> {
-                            if (ok) confirmRestart();
-                            else Toast.makeText(this, "Invalid value or write failed", Toast.LENGTH_LONG).show();
-                        }));
-            }).setNegativeButton("Close", null).show();
-        });
     }
 
     private void graph(int id, int offset) {

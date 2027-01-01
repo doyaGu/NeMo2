@@ -17,3 +17,7 @@ target_compile_definitions(nemo2::VxMath INTERFACE
     $<FILTER:$<TARGET_PROPERTY:VxMath,INTERFACE_COMPILE_DEFINITIONS>,INCLUDE,^VXMATH_ENABLE_X87_EMULATION=>
     VX_BACKEND_SDL3=1 VX_SIMD_USE_SIMDE=1)
 target_compile_options(nemo2::VxMath INTERFACE -ffp-contract=off -fno-strict-aliasing)
+
+set(NEMO_X87 "@NEMO_X87@")
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/NeMo2IVP.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/CKBBModule.cmake")

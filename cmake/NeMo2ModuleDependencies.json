@@ -20,9 +20,6 @@
   "VSManager2": ["NK2"],
   "VS2Embedded": ["VSManager2"],
   "MultiUserClient": ["CK2_3D", "VSManager2"],
-  "Physics": ["CK2_3D"],
-  "physics_RT": ["CK2_3D"],
-  "TT_Gravity_RT": ["CK2_3D"],
-  "TT_ParticleSystems_RT": ["CK2_3D"],
-  "TT_Toolbox_RT": ["CK2_3D", "SdlInputManager", "SdlSoundManager"]
+  "ParticleSystems": ["CK2_3D"],
+  "Physics": ["CK2_3D"]
 }

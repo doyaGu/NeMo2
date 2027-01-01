@@ -141,14 +141,14 @@ endforeach()
 
     def test_core_only_and_independent_combinations(self):
         for modules in ('NONE', '', 'SdlSoundManager;ParameterOperations',
-                        'ImageReader;Logics;Materials', 'TT_DatabaseManager_RT;TT_InterfaceManager_RT'):
+                        'ImageReader;Logics;Materials', 'ParameterOperations;Logics'):
             with self.subTest(modules=modules):
                 result = self.configure(modules)
                 expected = {'VxMath', 'CK2'} | (set(modules.split(';')) - {'NONE', ''})
                 if 'Materials' in expected:
                     expected.add('CK2_3D')
                 self.assertEqual(set(result['targets'].split(';')), expected)
-                self.assertIn('TT_Gravity_RT', result['supported'].split(';'))
+                self.assertIn('Physics', result['supported'].split(';'))
                 self.assertEqual(result['renderer_static'], 'OFF')
 
     def test_rasterizer_adds_render_engine_without_unrelated_modules(self):
@@ -220,8 +220,7 @@ endforeach()
 
     def test_test_dependencies_only_follow_selected_modules(self):
         for module, renderer, core_static in [('Logics', 'OFF', 'OFF'),
-                                               ('TT_InterfaceManager_RT', 'OFF', 'ON'),
-                                               ('physics_RT', 'ON', 'ON')]:
+                                               ('Physics', 'ON', 'ON')]:
             with self.subTest(module=module):
                 result = self.configure(module, build=module, extra=['-DCKBB_BUILD_TESTS=ON'])
                 self.assertEqual(result['renderer_static'], renderer)
@@ -238,7 +237,7 @@ endforeach()
 
     def test_test_filters_cannot_request_excluded_modules(self):
         self.assertIn('which NEMO_MODULES excludes', self.configure('Logics', success=False,
-                      extra=['-DCKBB_BUILD_TESTS=ON', '-DCKBB_TEST_MODULES=physics_RT']))
+                      extra=['-DCKBB_BUILD_TESTS=ON', '-DCKBB_TEST_MODULES=Physics']))
         self.assertIn('which NEMO_MODULES excludes', self.configure('ImageReader', build='reader', success=False,
                       extra=['-DCKPLUGINS_BUILD_TESTS=ON', '-DCKPLUGINS_TEST_MODULES=AVIReader']))
 
@@ -250,25 +249,25 @@ endforeach()
         self.assertEqual(reused['plugins_tests'], fresh['plugins_tests'])
 
     def test_test_dependencies_do_not_persist_after_tests_are_disabled(self):
-        self.configure('TT_InterfaceManager_RT', extra=['-DCKBB_BUILD_TESTS=ON', '-DCK2_BUILD_STATIC=OFF'])
+        self.configure('Physics', extra=['-DCKBB_BUILD_TESTS=ON', '-DCK2_BUILD_STATIC=OFF'])
         reused = self.configure('Logics', extra=['-DCKBB_BUILD_TESTS=OFF'])
         fresh = self.configure('Logics', build='fresh', extra=['-DCKBB_BUILD_TESTS=OFF'])
         self.assertEqual(reused['ck2_static'], 'OFF')
         self.assertEqual(reused['ck2_static'], fresh['ck2_static'])
 
     def test_runtime_dependencies_are_resolved_without_enabling_tests(self):
-        result = self.configure('TT_ParticleSystems_RT;Sounds')
+        result = self.configure('ParticleSystems;Sounds')
         self.assertIn('CK2_3D', result['targets'].split(';'))
         self.assertIn('SdlSoundManager', result['targets'].split(';'))
         self.assertNotIn('CKSdlGpuRasterizer', result['targets'].split(';'))
-        result = self.configure('TT_Toolbox_RT')
+        result = self.configure('Controllers;Sounds')
         self.assertEqual(set(result['targets'].split(';')),
-                         {'VxMath', 'CK2', 'TT_Toolbox_RT', 'CK2_3D',
+                         {'VxMath', 'CK2', 'Controllers', 'Sounds', 'CK2_3D',
                           'SdlInputManager', 'SdlSoundManager'})
 
     def test_test_libraries_do_not_change_runtime_composition(self):
-        runtime = self.configure('physics_RT')
-        tested = self.configure('physics_RT', extra=['-DCKBB_BUILD_TESTS=ON'])
+        runtime = self.configure('Physics')
+        tested = self.configure('Physics', extra=['-DCKBB_BUILD_TESTS=ON'])
         self.assertEqual(runtime['targets'], tested['targets'])
         self.assertEqual(runtime['libraries'], tested['libraries'])
         self.assertIn('CK2_3DStatic', tested['test_only'].split(';'))

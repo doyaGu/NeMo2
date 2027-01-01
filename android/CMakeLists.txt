@@ -17,10 +17,6 @@ if (TARGET SdlSoundManager)
     target_include_directories(nemo_android PRIVATE "../Source/Managers/SdlSoundManager")
     target_compile_definitions(nemo_android PRIVATE NEMO_SDL_SOUND=1)
 endif ()
-if (TARGET TT_InterfaceManager_RT)
-    target_include_directories(nemo_android PRIVATE "../Source/BuildingBlocks/TT_InterfaceManager_RT")
-    target_compile_definitions(nemo_android PRIVATE NEMO_TT_INTERFACE=1)
-endif ()
 set_target_properties(nemo_android PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 
 # Derive the loader and the packaging manifest from the same module selection.

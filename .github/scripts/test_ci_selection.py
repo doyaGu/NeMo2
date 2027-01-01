@@ -81,11 +81,11 @@ class SelectionTest(unittest.TestCase):
         self.assertEqual(classify(['Source/RenderEngine/tests/reference/frame.png'])['modules'],
                          ['renderengine'])
 
-    def test_tt_changes_do_not_select_physics_or_other_building_blocks(self):
-        result = classify(['Source/BuildingBlocks/TT_InterfaceManager_RT/InterfaceManager.cpp'])
-        self.assertEqual(result['modules'], ['bb:TT_InterfaceManager_RT'])
+    def test_interface_changes_do_not_select_physics_or_other_building_blocks(self):
+        result = classify(['Source/BuildingBlocks/Interface/Behaviors/Button.cpp'])
+        self.assertEqual(result['modules'], ['bb:Interface'])
         options = flags(result, False)
-        self.assertIn('-DCKBB_TEST_MODULES=TT_InterfaceManager_RT', options)
+        self.assertIn('-DCKBB_TEST_MODULES=Interface', options)
         self.assertIn('-DIVP_BUILD_TESTS=OFF', options)
         self.assertIn('-DCKRE_BUILD_TESTS=OFF', options)
 
@@ -97,7 +97,7 @@ class SelectionTest(unittest.TestCase):
     def test_shared_build_files_and_ivp_keep_their_dependents(self):
         self.assertEqual(classify(['Source/BuildingBlocks/CMakeLists.txt'])['modules'], ['buildingblocks'])
         self.assertEqual(classify(['Source/BuildingBlocks/Materials-Textures/Behaviors/Create.cpp'])['modules'], ['bb:Materials-Textures'])
-        self.assertEqual(classify(['Source/BuildingBlocks/physics_RT/ivp/solver.cxx'])['modules'], ['bb:Physics', 'bb:physics_RT', 'ivp'])
+        self.assertEqual(classify(['Source/BuildingBlocks/Physics/ivp/solver.cxx'])['modules'], ['bb:Physics', 'ivp'])
 
     def test_windows_resources_only_schedule_windows_dynamic_jobs(self):
         result = classify(['Source/VxMath/src/Version.rc.in', 'README.md'])
@@ -161,18 +161,18 @@ class SelectionTest(unittest.TestCase):
             self.assertIn('Expected exactly one', missing.stderr)
 
     def test_cache_profiles_follow_library_flags_instead_of_test_names(self):
-        tt = {'modules': ['bb:TT_InterfaceManager_RT'], 'checks': []}
-        physics = {'modules': ['bb:physics_RT'], 'checks': []}
-        self.assertNotEqual(cache_profile(tt, False), cache_profile(physics, False))
-        self.assertNotEqual(cache_profile(tt, False), 'build')
-        self.assertEqual(cache_profile(tt, True), 'build')
-        self.assertIn('-DCKRE_BUILD_STATIC=OFF', flags(tt, False))
-        self.assertIn('-DCK2_BUILD_STATIC=ON', flags(tt, False))
+        logic = {'modules': ['bb:Logics'], 'checks': []}
+        physics = {'modules': ['bb:Physics'], 'checks': []}
+        self.assertEqual(cache_profile(logic, False), 'build')
+        self.assertNotEqual(cache_profile(physics, False), 'build')
+        self.assertEqual(cache_profile(physics, True), 'build')
+        self.assertIn('-DCKRE_BUILD_STATIC=ON', flags(physics, False))
+        self.assertIn('-DCK2_BUILD_STATIC=ON', flags(physics, False))
         renderer = {'modules': ['renderengine'], 'checks': []}
         self.assertNotEqual(cache_profile(renderer, True), 'build')
-        self.assertNotEqual(cache_profile(renderer, False), cache_profile(tt, False))
+        self.assertNotEqual(cache_profile(renderer, False), cache_profile(physics, False))
         self.assertEqual(cache_profile({'modules': ['plugin:AVIReader'], 'checks': []}, False), 'build')
-        rows = job_matrix(scope=tt)['include']
+        rows = job_matrix(scope=physics)['include']
         self.assertTrue(all(row['cache_profile'] == 'build' for row in rows if row['linkage']['name'] == 'static'))
 
     def test_reader_path_tests_keep_component_ownership_with_shared_registration(self):
@@ -191,13 +191,11 @@ class SelectionTest(unittest.TestCase):
                 'cmake_minimum_required(VERSION 3.25)\n'
                 f'include("{(engine / "cmake/NeMo2TestDependencies.cmake").as_posix()}")\n'
                 'set(CKBB_BUILD_TESTS ON)\nset(BUILD_TESTING ON)\n'
-                'set(CKBB_TEST_MODULES TT_InterfaceManager_RT)\nnemo_bb_test_dependencies(actual)\n'
-                'if (NOT actual STREQUAL "ck2")\nmessage(FATAL_ERROR "TT dependency expanded")\nendif()\n'
-                'set(CKBB_TEST_MODULES physics_RT)\nnemo_bb_test_dependencies(actual)\n'
+                'set(CKBB_TEST_MODULES Physics)\nnemo_bb_test_dependencies(actual)\n'
                 'if (NOT actual STREQUAL "ck2;renderengine")\nmessage(FATAL_ERROR "Physics dependency lost")\nendif()\n'
                 'set(CKBB_TEST_MODULES Logics)\nnemo_bb_test_dependencies(actual)\n'
                 'if (actual)\nmessage(FATAL_ERROR "Untested BB enabled static libraries")\nendif()\n'
-                'set(BUILD_TESTING OFF)\nset(CKBB_TEST_MODULES physics_RT)\nnemo_bb_test_dependencies(actual)\n'
+                'set(BUILD_TESTING OFF)\nset(CKBB_TEST_MODULES Physics)\nnemo_bb_test_dependencies(actual)\n'
                 'if (actual)\nmessage(FATAL_ERROR "Disabled testing enabled static libraries")\nendif()\n')
             subprocess.run(['cmake', '-P', str(script)], check=True)
 
@@ -206,9 +204,9 @@ class SelectionTest(unittest.TestCase):
             root = Path(directory).resolve()
             (root / 'CMakeLists.txt').write_text(
                 'cmake_minimum_required(VERSION 3.25)\nproject(Selection NONE)\nenable_testing()\n'
-                'add_subdirectory(Source/BuildingBlocks/TT_InterfaceManager_RT)\n'
-                'add_subdirectory(Source/BuildingBlocks/physics_RT)\n')
-            for name, command in [('TT_InterfaceManager_RT', 'touch'), ('physics_RT', 'false')]:
+                'add_subdirectory(Source/BuildingBlocks/Interface)\n'
+                'add_subdirectory(Source/BuildingBlocks/Physics)\n')
+            for name, command in [('Interface', 'touch'), ('Physics', 'false')]:
                 folder = root / 'Source/BuildingBlocks' / name
                 folder.mkdir(parents=True)
                 (folder / 'CMakeLists.txt').write_text(
@@ -218,10 +216,10 @@ class SelectionTest(unittest.TestCase):
             subprocess.run(['cmake', '-S', str(root), '-B', str(build)], check=True, stdout=subprocess.DEVNULL)
             runner = Path(__file__).with_name('ctest_selection.py').resolve()
             subprocess.run([sys.executable, '-B', str(runner), '--build-dir', str(build),
-                            '--selection', json.dumps({'modules': ['bb:TT_InterfaceManager_RT'], 'checks': []})],
+                            '--selection', json.dumps({'modules': ['bb:Interface'], 'checks': []})],
                            cwd=root, check=True, stdout=subprocess.DEVNULL)
             self.assertTrue((build / 'selected-ran').exists())
-            self.assertNotIn('physics_RTCase', (build / 'ctest-results.xml').read_text())
+            self.assertNotIn('PhysicsCase', (build / 'ctest-results.xml').read_text())
 
     def test_cmake_filters_register_only_requested_components(self):
         engine = Path(__file__).resolve().parents[2]
@@ -233,12 +231,12 @@ class SelectionTest(unittest.TestCase):
                 'cmake_minimum_required(VERSION 3.25)\nproject(Filter NONE)\n'
                 'set(BUILD_TESTING ON)\nset(CKBB_BUILD_TESTS ON)\nset(CKPLUGINS_BUILD_TESTS ON)\n'
                 f'include("{bb}")\ninclude("{plugins}")\n'
-                'set(CKBB_TEST_MODULES TT_InterfaceManager_RT)\n'
-                'ckbb_tests_enabled(TT_InterfaceManager_RT tt)\nckbb_tests_enabled(physics_RT physics)\n'
+                'set(CKBB_TEST_MODULES Interface)\n'
+                'ckbb_tests_enabled(Interface tt)\nckbb_tests_enabled(Physics physics)\n'
                 'set(CKPLUGINS_TEST_MODULES AVIReader)\n'
                 'ckplugins_tests_enabled(AVIReader avi)\nckplugins_tests_enabled(ImageReader image)\n'
                 'if (NOT tt OR physics OR NOT avi OR image)\nmessage(FATAL_ERROR "Unrelated tests enabled")\nendif()\n'
-                'set(CKBB_TEST_MODULES "")\nckbb_tests_enabled(physics_RT all)\n'
+                'set(CKBB_TEST_MODULES "")\nckbb_tests_enabled(Physics all)\n'
                 'if (NOT all)\nmessage(FATAL_ERROR "Full-module default changed")\nendif()\n')
             subprocess.run(['cmake', '-S', str(root), '-B', str(root / 'build')], check=True, stdout=subprocess.DEVNULL)
 
@@ -354,7 +352,7 @@ class SelectionTest(unittest.TestCase):
                 self.git(repo, 'init', '-q')
             (ivp / 'solver.cpp').write_text('unchanged IVP source')
             self.commit(ivp)
-            path = 'Source/BuildingBlocks/physics_RT'
+            path = 'Source/BuildingBlocks/Physics'
             (engine / path).mkdir(parents=True)
             for module in (engine / path, physics):
                 (module / 'unchanged.cpp').write_text('same source')
@@ -374,7 +372,7 @@ class SelectionTest(unittest.TestCase):
 
             changes = set(changed_paths(engine, before))
             self.assertEqual(changes, {'.gitmodules', path, path + '/.gitmodules', path + '/modified.cpp'})
-            self.assertEqual(classify(changes)['modules'], ['bb:physics_RT'])
+            self.assertEqual(classify(changes)['modules'], ['bb:Physics'])
             self.assertEqual(classify(['Source/BuildingBlocks/.gitmodules'])['modules'], [])
 
     @staticmethod

@@ -15,11 +15,7 @@
 #endif
 #include <math.h>
 #include <stdlib.h>
-#include <limits.h>
-#ifdef NEMO_TT_INTERFACE
-#include "InterfaceManager.h"
-#include "VxConfiguration.h"
-#endif
+#include <stddef.h>
 
 #ifdef NEMO_BUILTIN_READER
 int CKGet_NemoLoader_PluginInfoCount();
@@ -170,6 +166,9 @@ struct Session {
     CKRenderContext *render = nullptr;
     SDL_SharedObject *library = nullptr;
     const NemoScene *api = nullptr;
+    const NemoProject *project = nullptr;
+    const NemoProjectHooks *hooks = nullptr;
+    void *projectState = nullptr;
     const NemoCheckpoint *checkpoint = nullptr;
     void *scene = nullptr;
     bool attached = false;
@@ -187,39 +186,6 @@ struct Session {
     int stopAt = 1, hits = 0;
     int step = 0;
     XString nextProject;
-
-#ifdef NEMO_TT_INTERFACE
-    struct Setting {
-        XString section, key;
-        CKGUID type;
-        bool missing;
-
-        const char *Kind() const {
-            if (type == CKPGUID_STRING) return "string";
-            if (type == CKPGUID_FLOAT) return "float";
-            if (type == CKPGUID_BOOL) return "bool";
-            return "int";
-        }
-    };
-    XClassArray<Setting> settings;
-
-    static void ObserveSetting(void *user, const char *section, const char *key, CKGUID type, bool found) {
-        auto &items = static_cast<Session *>(user)->settings;
-        for (int i = 0; i < items.Size(); ++i) {
-            auto &item = items[i];
-            if (item.type == type && item.section.Compare(section) == 0 && item.key.Compare(key) == 0) {
-                item.missing = !found;
-                return;
-            }
-        }
-        if (items.Size() < 128 && *key) items.PushBack(Setting{XString(section), XString(key), type, !found});
-    }
-
-    const char *SettingsFile() {
-        auto *tt = InterfaceManager::GetManager(context);
-        return tt ? tt->GetRegistryFile() : nullptr;
-    }
-#endif
 
     // Step into, over or out relative to the current behavior depth. A stopped
     // instance leaves its in-progress frame intact and returns to the scheduler.
@@ -346,15 +312,7 @@ struct Session {
     ~Session() {
         Detach();
         if (render) context->GetRenderManager()->DestroyRenderContext(render);
-#ifdef NEMO_TT_INTERFACE
-        if (context) {
-            if (auto *manager = InterfaceManager::GetManager(context)) {
-                manager->SetRegistryObserver(nullptr, nullptr);
-                delete manager->GetGameInfo();
-                manager->SetGameInfo(nullptr);
-            }
-        }
-#endif
+        if (hooks && hooks->destroy && projectState) hooks->destroy(projectState);
         if (api && api->destroy) api->destroy(context, scene);
         if (context) CKCloseContext(context);
         if (window) SDL_DestroyWindow(window);
@@ -467,11 +425,31 @@ struct Session {
         cam->LookAt(&center);
     }
 
-    bool CreateScene(const char *module, XString &filename) {
-        if (*module) {
-            library = SDL_LoadObject(module);
-            if (!library) return false;
+    bool LoadApplication(const char *module, bool composition) {
+        if (!*module) return true;
+        library = SDL_LoadObject(module);
+        if (!library) return false;
+        if (!composition) return true;
+        auto entry = reinterpret_cast<NemoGetProject>(SDL_LoadFunction(library, "NemoGetProjectAPI"));
+        project = entry ? entry() : nullptr;
+        if (!project || project->size < offsetof(NemoProject, hooks) ||
+            project->version != NEMO_PROJECT_VERSION || !project->beforeLaunch)
+            return SDL_SetError("Unsupported application project ABI");
+        if (project->size >= sizeof(NemoProject)) hooks = project->hooks;
+        if (hooks && hooks->plugins) {
+            auto *manager = CKGetPluginManager();
+            for (auto name = hooks->plugins; *name; ++name) {
+                CKERROR error = manager->RegisterPlugin(const_cast<CKSTRING>(*name));
+                if (error != CK_OK && error != CKERR_ALREADYPRESENT)
+                    return SDL_SetError("Application plugin %s failed (%d)", *name, int(error));
+            }
+            if (!CheckPluginRegistry(manager)) return false;
         }
+        SDL_ClearError();
+        return true;
+    }
+
+    bool CreateScene(XString &filename) {
         if (library && filename.Empty()) {
             auto entry = reinterpret_cast<NemoGetScene>(SDL_LoadFunction(library, "NemoGetSceneAPI"));
             const NemoScene *candidate = entry ? entry() : nullptr;
@@ -507,6 +485,7 @@ struct Session {
         const bool initial = !context;
         XString saves;
         if (initial) {
+            if (!LoadApplication(module, !filename.Empty())) return false;
             if (CKCreateContext(&context, window, 0, 0) != CK_OK || !context)
                 return SDL_SetError("CKCreateContext failed");
             CKPluginEntry *engine = CKGetPluginManager()->GetPluginInfo(
@@ -566,34 +545,7 @@ struct Session {
         if (!input || !input->SetInputViewport(window, VxRect(0, 0, float(width), float(height)), width, height))
             return SDL_SetError("Input viewport unavailable");
         if (!initial) input->Pause(FALSE);
-        if (initial && !CreateScene(module, filename)) return false;
-#ifdef NEMO_TT_INTERFACE
-        if (initial && !api && !preview) {
-            if (auto *tt = InterfaceManager::GetManager(context)) {
-                XString registry;
-                if (!saves.Empty() && VxMakePath(registry, saves.CStr(), "settings.ini"))
-                    tt->SetRegistryFile(registry.CStr());
-                if (!library && tt->GetRegistryFile()) tt->SetRegistryObserver(ObserveSetting, this);
-                if (!tt->GetGameInfo()) {
-                    auto *game = new CGameInfo(tt->GetDefaultRegistryPath());
-                    SDL_strlcpy(game->path, ".", sizeof(game->path));
-                    const char *base = SDL_strrchr(filename.CStr(), '/');
-                    SDL_strlcpy(game->fileName, base ? base + 1 : filename.CStr(), sizeof(game->fileName));
-                    tt->SetGameInfo(game);
-                }
-                tt->SetDriver(render->GetDriverIndex());
-                tt->SetWindowActivated();
-                tt->SetPlayerCommandHandler([](InterfaceManager *manager, const TTPlayerCommand &command, void *) {
-                    if (command.type != TT_PLAYER_COMMAND_SCREEN_MODE_CHANGE) return 0;
-                    // The Activity owns the actual display mode. Preserve the validated
-                    // selection for scripts that query it again after this command.
-                    if (command.param1 != manager->GetDriver()) return 0;
-                    manager->SetScreenMode(command.param0);
-                    return 1;
-                }, nullptr);
-            }
-        }
-#endif
+        if (initial && !CreateScene(filename)) return false;
         CKLevel *level = context->GetCurrentLevel();
         if (!level) return SDL_SetError("Level unavailable");
         if (initial) {
@@ -614,11 +566,11 @@ struct Session {
             PositionPreview(cam);
         }
         if (api && !api->attach(context, render, scene)) return SDL_SetError("Scene attachment failed");
-        if (initial && library && !api) {
-            auto entry = reinterpret_cast<NemoGetProject>(SDL_LoadFunction(library, "NemoGetProjectAPI"));
-            auto *project = entry ? entry() : nullptr;
-            if (!project || project->size < sizeof(NemoProject) || project->version != NEMO_PROJECT_VERSION ||
-                !project->beforeLaunch || !project->beforeLaunch(level, filename.CStr()))
+        if (initial && project) {
+            if (!preview && hooks && hooks->create &&
+                !hooks->create(context, render, filename.CStr(), saves.CStr(), &projectState))
+                return SDL_SetError("Application runtime setup failed");
+            if (!project->beforeLaunch(level, filename.CStr()))
                 return SDL_SetError("Application project setup failed");
         }
         attached = true;
@@ -788,27 +740,26 @@ extern "C" JNIEXPORT jint NEMO(nativeFrame)(JNIEnv *, jclass, jlong handle) {
             __android_log_print(ANDROID_LOG_DEBUG, "NeMo2.CK", "window %u camera %s",
                                 SDL_GetWindowID(s.window), camera->GetName() ? camera->GetName() : "-");
         }
-#ifdef NEMO_TT_INTERFACE
-        if (auto *tt = InterfaceManager::GetManager(s.context)) {
-            TTPlayerCommand command;
-            while (tt->PollPlayerCommand(command)) {
-                if (command.type == TT_PLAYER_COMMAND_EXIT_TO_SYSTEM ||
-                    command.type == TT_PLAYER_COMMAND_EXIT_TO_TITLE) return 1;
-                if (command.type == TT_PLAYER_COMMAND_CMO_RESTART) {
-                    s.nextProject = "";
-                    return 3;
-                }
-                if (command.type == TT_PLAYER_COMMAND_CMO_LOAD) {
-                    s.nextProject = command.text;
+        if (s.hooks && s.hooks->poll && s.projectState) {
+            const char *file = nullptr;
+            switch (s.hooks->poll(s.projectState, &file)) {
+            case NEMO_PROJECT_EXIT:
+                return 1;
+            case NEMO_PROJECT_RESTART:
+                s.nextProject = "";
+                return 3;
+            case NEMO_PROJECT_LOAD:
+                if (file && *file) {
+                    s.nextProject = file;
                     if (s.context->GetPathManager()->ResolveFileName(s.nextProject, DATA_PATH_IDX) == CK_OK)
                         return 3;
-                    s.context->OutputToConsoleEx((CKSTRING)"LoadCMO failed: %s", command.text.CStr());
-                } else {
-                    s.context->OutputToConsoleEx((CKSTRING)"Unsupported player command %d", command.type);
+                    s.context->OutputToConsoleEx((CKSTRING)"Load failed: %s", file);
                 }
+                break;
+            case NEMO_PROJECT_CONTINUE:
+                break;
             }
         }
-#endif
     }
     int result = s.Render();
     if (result < CK_OK) {
@@ -868,70 +819,26 @@ extern "C" JNIEXPORT jint NEMO(nativeContent)(JNIEnv *, jclass, jlong handle) {
 }
 
 extern "C" JNIEXPORT jobjectArray NEMO(nativeSettings)(JNIEnv *env, jclass, jlong handle) {
-#ifdef NEMO_TT_INTERFACE
-    Session &session = *SelectSession(handle);
-    const char *path = session.SettingsFile();
-    if (!path || session.settings.Size() == 0) return nullptr;
-    auto values = env->NewObjectArray(session.settings.Size() * 4, env->FindClass("java/lang/String"), nullptr);
+    Session &s = *SelectSession(handle);
+    if (!s.hooks || !s.projectState || !s.hooks->settingCount || !s.hooks->readSetting) return nullptr;
+    const int count = s.hooks->settingCount(s.projectState);
+    if (count <= 0 || count > INT32_MAX / 4) return nullptr;
+    auto values = env->NewObjectArray(count * 4, env->FindClass("java/lang/String"), nullptr);
     if (!values) return nullptr;
-    VxConfig config(VXCONFIG_ROOT_LOCAL_MACHINE, "", path);
-    for (int i = 0; i < session.settings.Size(); ++i) {
-        const auto &item = session.settings[i];
-        char value[256]{};
-        config.OpenSection(item.section.CStr(), VxConfig::READ);
-        bool found = !item.missing && config.ReadStringEntry(item.key.CStr(), value, sizeof(value));
-        const char *fields[] = {item.section.CStr(), item.key.CStr(), item.Kind(), found ? value : nullptr};
+    for (int i = 0; i < count; ++i) {
+        NemoProjectSetting item{};
+        if (!s.hooks->readSetting(s.projectState, i, &item)) return nullptr;
+        const char *fields[] = {item.section, item.name, item.type, item.hasValue ? item.value : nullptr};
         for (int j = 0; j < 4; ++j) SetJavaText(env, values, i * 4 + j, fields[j]);
     }
     return values;
-#else
-    return nullptr;
-#endif
 }
 
-// The UI can only address a scalar previously requested by this context.
 extern "C" JNIEXPORT jboolean NEMO(nativeWriteSetting)(JNIEnv *env, jclass, jlong handle, jint index, jstring input) {
-#ifdef NEMO_TT_INTERFACE
-    Session &session = *SelectSession(handle);
-    const char *path = session.SettingsFile();
-    if (!path || index < 0 || index >= session.settings.Size()) return false;
-    auto &item = session.settings[index];
-    VxConfig config(VXCONFIG_ROOT_LOCAL_MACHINE, "", path);
+    Session &s = *SelectSession(handle);
+    if (!s.hooks || !s.projectState || !s.hooks->writeSetting) return false;
     XString text;
-    if (!ReadJavaText(env, input, text) || text.Length() > 255) return false;
-    const char *value = text.CStr();
-    const char *key = item.key.CStr();
-    const char *section = item.section.CStr();
-    char *end = nullptr;
-    bool saved = false;
-    if (item.type == CKPGUID_STRING) {
-        config.OpenSection(section, VxConfig::WRITE);
-        config.WriteStringEntry(key, value);
-        config.OpenSection(section, VxConfig::READ);
-        char read[256]{};
-        saved = config.ReadStringEntry(key, read, sizeof(read)) && !SDL_strcmp(value, read);
-    } else if (item.type == CKPGUID_FLOAT) {
-        float number = strtof(value, &end), read;
-        if (end == value || *end || !isfinite(number)) return false;
-        config.OpenSection(section, VxConfig::WRITE);
-        config.WriteFloatEntry(key, number);
-        config.OpenSection(section, VxConfig::READ);
-        saved = config.ReadFloatEntry(key, &read) && read == number;
-    } else {
-        long number = strtol(value, &end, 10);
-        if (end == value || *end || number < INT_MIN || number > INT_MAX ||
-            (item.type == CKPGUID_BOOL && number != 0 && number != 1)) return false;
-        config.OpenSection(section, VxConfig::WRITE);
-        config.WriteIntegerEntry(key, int(number));
-        config.OpenSection(section, VxConfig::READ);
-        int read;
-        saved = config.ReadIntegerEntry(key, &read) && read == number;
-    }
-    if (saved) item.missing = false;
-    return saved;
-#else
-    return false;
-#endif
+    return ReadJavaText(env, input, text) && s.hooks->writeSetting(s.projectState, index, text.CStr());
 }
 
 extern "C" JNIEXPORT jstring NEMO(nativePlugins)(JNIEnv *env, jclass) {

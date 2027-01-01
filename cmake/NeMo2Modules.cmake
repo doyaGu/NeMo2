@@ -9,8 +9,8 @@ set(_nemo_plugin_modules AVIReader ImageReader WavReader VirtoolsLoader)
 set(_nemo_bb_modules
         3DTrans BuildingBlocksAddons1 Cameras Characters Collision Controllers
         Grids Interface Lights Logics Materials MeshModifiers MidiManager MultiUserClient Narratives
-        Physics Sounds Visuals WorldEnvironment physics_RT TT_DatabaseManager_RT
-        TT_Gravity_RT TT_InterfaceManager_RT TT_ParticleSystems_RT TT_Toolbox_RT)
+        ParticleSystems Physics Sounds Visuals WorldEnvironment
+)
 set(_nemo_all_modules ${_nemo_core_modules} ${_nemo_render_modules}
         ${_nemo_manager_modules} ${_nemo_plugin_modules} ${_nemo_bb_modules})
 
@@ -80,6 +80,9 @@ function(nemo_resolve_modules requested result)
         list(APPEND resolved ${dependencies})
     endforeach ()
     list(REMOVE_DUPLICATES resolved)
+    if (CKBB_EXCLUDED_MODULES)
+        list(REMOVE_ITEM resolved ${CKBB_EXCLUDED_MODULES})
+    endif ()
     set(${result} "${resolved}" PARENT_SCOPE)
 endfunction()
 

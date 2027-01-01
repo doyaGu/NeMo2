@@ -280,7 +280,7 @@ public abstract class ProjectActivity extends Activity {
             controls(file);
             setContentView(stage);
             if (Build.VERSION.SDK_INT >= 33) {
-                projectBack = () -> home(null);
+                projectBack = this::onProjectBack;
                 getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                         OnBackInvokedDispatcher.PRIORITY_DEFAULT, projectBack);
             }
@@ -290,8 +290,10 @@ public abstract class ProjectActivity extends Activity {
         finally { if (session != null) session.close(); }
     }
 
+    protected void onProjectBack() { home(null); }
+
     @Override public void onBackPressed() {
-        if (view != null) home(null);
+        if (view != null) onProjectBack();
         else if (pending != null && !pending.isDone()) {
             pending.cancel(true);
             home("Canceled");
