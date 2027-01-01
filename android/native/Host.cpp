@@ -158,6 +158,7 @@ bool Start() {
 struct Session {
     Diagnostics diagnostics;
     const unsigned int serial = ++nextSession;
+    XWORD controlWord = VxGetFPUControlWord();
     SDL_Window *window = nullptr;
     int windowFormat = 0;
     CKSdlGpuWindowStatus windowStatus;
@@ -622,8 +623,17 @@ struct Session {
     }
 };
 
-Session *Get(jlong handle) {
-    return reinterpret_cast<Session *>(handle);
+// All views share the SDL thread, but each scene can change its precision.
+Session *currentSession = nullptr;
+
+Session *SelectSession(jlong handle) {
+    Session *session = reinterpret_cast<Session *>(handle);
+    if (currentSession != session) {
+        if (currentSession) currentSession->controlWord = VxGetFPUControlWord();
+        if (session) VxSetFPUControlWord(session->controlWord);
+        currentSession = session;
+    }
+    return session;
 }
 }
 
@@ -634,18 +644,20 @@ extern "C" JNIEXPORT jstring NEMO(nativeError)(JNIEnv *env, jclass) {
 }
 
 extern "C" JNIEXPORT jlong NEMO(nativeOpen)(JNIEnv *, jclass) {
+    SelectSession(0);
     VxInitializeMathEnvironment();
     if (!users && !Start()) {
         __android_log_print(ANDROID_LOG_ERROR, "NeMo2", "Startup: %s", SDL_GetError());
         return 0;
     }
     ++users;
-    return reinterpret_cast<jlong>(new Session);
+    currentSession = new Session;
+    return reinterpret_cast<jlong>(currentSession);
 }
 
 extern "C" JNIEXPORT jstring NEMO(nativeAttach)(JNIEnv *env, jclass, jlong handle, jobject surface,
         jint format, jint width, jint height, jstring module, jstring file, jobjectArray paths) {
-    Session *session = Get(handle);
+    Session *session = SelectSession(handle);
     ANativeWindow *native = ANativeWindow_fromSurface(env, surface);
     if (!native) return env->NewStringUTF("Surface unavailable");
     bool ok = session->SetWindow(native, format, width, height);
@@ -671,21 +683,22 @@ extern "C" JNIEXPORT jstring NEMO(nativeAttach)(JNIEnv *env, jclass, jlong handl
 }
 
 extern "C" JNIEXPORT void NEMO(nativeDetach)(JNIEnv *, jclass, jlong handle) {
-    if (!Get(handle)->Detach())
+    if (!SelectSession(handle)->Detach())
         __android_log_print(ANDROID_LOG_WARN, "NeMo2", "%s", SDL_GetError());
 }
 
 extern "C" JNIEXPORT void NEMO(nativeClose)(JNIEnv *, jclass, jlong handle) {
-    delete Get(handle);
+    delete SelectSession(handle);
+    currentSession = nullptr;
 }
 
 extern "C" JNIEXPORT void NEMO(nativePause)(JNIEnv *, jclass, jlong handle) {
-    Get(handle)->Pause();
+    SelectSession(handle)->Pause();
 }
 
 extern "C" JNIEXPORT jboolean NEMO(nativeWantsAudio)(JNIEnv *, jclass, jlong handle) {
 #ifdef NEMO_SDL_SOUND
-    auto *audio = Get(handle)->audio;
+    SdlSoundManager *audio = SelectSession(handle)->audio;
     return audio && audio->WantsOutput();
 #else
     return false;
@@ -694,19 +707,19 @@ extern "C" JNIEXPORT jboolean NEMO(nativeWantsAudio)(JNIEnv *, jclass, jlong han
 
 extern "C" JNIEXPORT void NEMO(nativeSetAudible)(JNIEnv *, jclass, jlong handle, jboolean audible) {
 #ifdef NEMO_SDL_SOUND
-    if (auto *audio = Get(handle)->audio) audio->SetHostAudible(audible);
+    if (SdlSoundManager *audio = SelectSession(handle)->audio) audio->SetHostAudible(audible);
 #endif
 }
 
 // A paused view can get a new Surface without taking a simulation step.
 extern "C" JNIEXPORT jint NEMO(nativeRedraw)(JNIEnv *, jclass, jlong handle) {
-    auto &session = *Get(handle);
+    Session &session = *SelectSession(handle);
     if (!session.attached || !session.render) return CKERR_INVALIDOPERATION;
     return session.Render();
 }
 
 extern "C" JNIEXPORT jbyteArray NEMO(nativeCapture)(JNIEnv *env, jclass, jlong handle) {
-    auto &s = *Get(handle);
+    Session &s = *SelectSession(handle);
     const auto *provider = s.checkpoint;
     if (!provider || !s.attached || s.context->GetDebugContext()->InDebug) return nullptr;
     XArray<CKBYTE> payload;
@@ -720,7 +733,7 @@ extern "C" JNIEXPORT jbyteArray NEMO(nativeCapture)(JNIEnv *env, jclass, jlong h
 }
 
 extern "C" JNIEXPORT jboolean NEMO(nativeRestore)(JNIEnv *env, jclass, jlong handle, jbyteArray data) {
-    auto &s = *Get(handle);
+    Session &s = *SelectSession(handle);
     const auto *provider = s.checkpoint;
     if (!provider || !s.attached || s.active || env->GetArrayLength(data) != 4 + provider->bytes) return false;
     uint32_t schema;
@@ -733,11 +746,15 @@ extern "C" JNIEXPORT jboolean NEMO(nativeRestore)(JNIEnv *env, jclass, jlong han
 }
 
 extern "C" JNIEXPORT jstring NEMO(nativeNextProject)(JNIEnv *env, jclass, jlong handle) {
-    return JavaText(env, Get(handle)->nextProject.CStr());
+    return JavaText(env, SelectSession(handle)->nextProject.CStr());
+}
+
+extern "C" JNIEXPORT void NEMO(nativeSelectSession)(JNIEnv *, jclass, jlong handle) {
+    SelectSession(handle);
 }
 
 extern "C" JNIEXPORT jint NEMO(nativeFrame)(JNIEnv *, jclass, jlong handle) {
-    auto &s = *Get(handle);
+    Session &s = *SelectSession(handle);
     if (!s.attached) return CKERR_INVALIDOPERATION;
     SDL_Event event;
     while (SDL_PollEvent(&event)) {} // CK managers have their own window-filtered watches.
@@ -796,7 +813,7 @@ extern "C" JNIEXPORT jint NEMO(nativeFrame)(JNIEnv *, jclass, jlong handle) {
 }
 
 extern "C" JNIEXPORT void NEMO(nativeTouch)(JNIEnv *, jclass, jlong handle, jint action, jint pointer, jfloat x, jfloat y) {
-    auto &s = *Get(handle);
+    Session &s = *SelectSession(handle);
     if (!s.attached) return;
     if (action == 3) return s.Cancel();
     if (!s.Play()) return;
@@ -834,18 +851,18 @@ extern "C" JNIEXPORT void NEMO(nativeTouch)(JNIEnv *, jclass, jlong handle, jint
 }
 
 extern "C" JNIEXPORT void NEMO(nativeZoom)(JNIEnv *, jclass, jlong handle, jfloat scale) {
-    auto &s = *Get(handle);
+    Session &s = *SelectSession(handle);
     if (s.preview && scale > 0) s.zoom = SDL_clamp(s.zoom / scale, .02f, 50.f);
 }
 
 extern "C" JNIEXPORT jint NEMO(nativeContent)(JNIEnv *, jclass, jlong handle) {
-    auto &s = *Get(handle);
+    Session &s = *SelectSession(handle);
     return !s.preview ? 0 : s.radius > 0.f ? 1 : 2;
 }
 
 extern "C" JNIEXPORT jobjectArray NEMO(nativeSettings)(JNIEnv *env, jclass, jlong handle) {
 #ifdef NEMO_TT_INTERFACE
-    auto &session = *Get(handle);
+    Session &session = *SelectSession(handle);
     const char *path = session.SettingsFile();
     if (!path || session.settings.Size() == 0) return nullptr;
     auto values = env->NewObjectArray(session.settings.Size() * 4, env->FindClass("java/lang/String"), nullptr);
@@ -868,7 +885,7 @@ extern "C" JNIEXPORT jobjectArray NEMO(nativeSettings)(JNIEnv *env, jclass, jlon
 // The UI can only address a scalar previously requested by this context.
 extern "C" JNIEXPORT jboolean NEMO(nativeWriteSetting)(JNIEnv *env, jclass, jlong handle, jint index, jstring input) {
 #ifdef NEMO_TT_INTERFACE
-    auto &session = *Get(handle);
+    Session &session = *SelectSession(handle);
     const char *path = session.SettingsFile();
     if (!path || index < 0 || index >= session.settings.Size()) return false;
     auto &item = session.settings[index];
@@ -932,14 +949,14 @@ extern "C" JNIEXPORT jstring NEMO(nativePlugins)(JNIEnv *env, jclass) {
 }
 
 extern "C" JNIEXPORT jstring NEMO(nativeDiagnostics)(JNIEnv *env, jclass, jlong handle) {
-    auto &s = *Get(handle);
+    Session &s = *SelectSession(handle);
     XString report;
     s.diagnostics.Report(s.context, report);
     return JavaText(env, report.CStr());
 }
 
 extern "C" JNIEXPORT jstring NEMO(nativeInspect)(JNIEnv *env, jclass, jlong handle) {
-    auto &s = *Get(handle);
+    Session &s = *SelectSession(handle);
     auto *ctx = s.context;
     XString report;
     report << (s.preview ? "Model" : "Scene") << "    " << ctx->GetObjectCount() << " objects\n";
@@ -999,7 +1016,7 @@ extern "C" JNIEXPORT jstring NEMO(nativeInspect)(JNIEnv *env, jclass, jlong hand
 // The first three integers describe the selected node, parent and total row count.
 extern "C" JNIEXPORT jobjectArray NEMO(nativeGraph)(JNIEnv *env, jclass, jlong handle, jint id,
                                                      jint offset, jintArray navigation) {
-    auto &s = *Get(handle);
+    Session &s = *SelectSession(handle);
     if (s.preview || s.api || offset < 0 || env->GetArrayLength(navigation) != 35) return nullptr;
     auto *ctx = s.context;
     auto *debug = ctx->GetDebugContext();
@@ -1056,7 +1073,7 @@ extern "C" JNIEXPORT jobjectArray NEMO(nativeGraph)(JNIEnv *env, jclass, jlong h
 }
 
 extern "C" JNIEXPORT jboolean NEMO(nativeDebug)(JNIEnv *, jclass, jlong handle, jint mode, jint id, jint count) {
-    auto &s = *Get(handle);
+    Session &s = *SelectSession(handle);
     if (s.preview || s.api) return false;
     if (mode == 0) {
         if (id && !CKBehavior::Cast(s.context->GetObject(id))) return false;
@@ -1069,7 +1086,7 @@ extern "C" JNIEXPORT jboolean NEMO(nativeDebug)(JNIEnv *, jclass, jlong handle, 
 }
 
 extern "C" JNIEXPORT void NEMO(nativeCommitText)(JNIEnv *env, jclass, jlong handle, jstring text) {
-    auto &s = *Get(handle);
+    Session &s = *SelectSession(handle);
     if (!s.attached || s.preview || !s.Play()) return;
     XString value;
     if (!ReadJavaText(env, text, value)) return;
@@ -1085,7 +1102,7 @@ extern "C" JNIEXPORT void NEMO(nativeCommitText)(JNIEnv *env, jclass, jlong hand
 }
 
 extern "C" JNIEXPORT void NEMO(nativeKey)(JNIEnv *, jclass, jlong handle, jint scancode, jboolean down) {
-    auto &s = *Get(handle);
+    Session &s = *SelectSession(handle);
     // OnCKPlay clears queued input. Start the frame's session before posting its first key.
     if (!s.attached || scancode <= 0 || scancode >= SDL_SCANCODE_COUNT || !s.Play()) return;
     SDL_Event event{};

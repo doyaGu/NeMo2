@@ -239,7 +239,11 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
             typingKey = ch == ' ' ? 44 : ch == '0' ? 39 : ch <= '9' ? 30 + ch - '1' : 4 + ch - 'A';
             nativeKey(handle, typingKey, true);
         }
-        if (keySource != null) applyKeys(keySource.applyAsInt(keyMask));
+        if (keySource != null) {
+            // An input source can enter native scene code before nativeFrame.
+            nativeSelectSession(handle);
+            applyKeys(keySource.applyAsInt(keyMask));
+        }
         // Request the next vsync before rendering can run past it. Static
         // previews still draw only after an interaction or resize.
         if (!preview) schedule();
@@ -813,6 +817,7 @@ public final class NemoView extends SurfaceView implements SurfaceHolder.Callbac
     private static native int nativeRedraw(long handle);
     private static native byte[] nativeCapture(long handle);
     private static native boolean nativeRestore(long handle, byte[] payload);
+    private static native void nativeSelectSession(long handle);
     private static native int nativeFrame(long handle);
     private static native String nativeNextProject(long handle);
     private static native int nativeContent(long handle);
