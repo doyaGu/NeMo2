@@ -15,6 +15,7 @@ if (NOT NEMO_X87 STREQUAL "AUTO")
 endif ()
 
 include(NeMo2Modules)
+find_package(OpenSSL 1.1.1 QUIET)
 nemo_configure_modules()
 nemo_set_cache_default(CKMANAGERS_TARGET_ARCH "${NEMO_TARGET_ARCH}" STRING "Manager target architecture")
 set(_nemo_ivp_tests ON)

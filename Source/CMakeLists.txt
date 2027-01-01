@@ -17,15 +17,18 @@ endfunction()
 
 # --- Components ---
 
-# Core (VxMath, CK2) -> Bin/
+# Core libraries -> Bin/
 message(STATUS "[NeMo2] Adding core components...")
 add_subdirectory(VxMath)
 add_subdirectory(CK2)
+if (NOT NEMO_MODULE_SELECTION_EXPLICIT OR "NK2" IN_LIST NEMO_SELECTED_MODULES)
+    add_subdirectory(NK2)
+endif ()
 if (MSVC)
-    _set_vs_folder(VxMath "Core")
-    _set_vs_folder(VxMathStatic "Core")
-    _set_vs_folder(CK2 "Core")
-    _set_vs_folder(CK2Static "Core")
+    foreach (_core IN LISTS _nemo_core_modules)
+        _set_vs_folder(${_core} "Core")
+        _set_vs_folder(${_core}Static "Core")
+    endforeach ()
 endif ()
 
 # Render Engine -> RenderEngines/

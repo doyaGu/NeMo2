@@ -56,7 +56,7 @@ file(WRITE "${{CMAKE_BINARY_DIR}}/selection.txt"
         source = self.source / 'Source'
         source.mkdir()
         shutil.copyfile(ENGINE / 'Source/CMakeLists.txt', source / 'CMakeLists.txt')
-        for module, prefix in [('VxMath', 'VXMATH'), ('CK2', 'CK2')]:
+        for module, prefix in [('VxMath', 'VXMATH'), ('CK2', 'CK2'), ('NK2', 'CK2')]:
             folder = source / module
             folder.mkdir()
             (folder / 'CMakeLists.txt').write_text(f'fixture_module({module} {prefix})\n')
@@ -164,7 +164,7 @@ endforeach()
 
     def test_all_selects_the_available_catalogue(self):
         result = self.configure('ALL')
-        expected = set(result['supported'].split(';')) | {'VxMath', 'CK2'}
+        expected = set(result['supported'].split(';')) | {'VxMath', 'CK2', 'NK2'}
         if sys.platform != 'win32':
             expected.discard('MidiManager')
         self.assertEqual(set(result['targets'].split(';')), expected)

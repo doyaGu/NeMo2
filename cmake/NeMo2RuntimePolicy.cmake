@@ -3,7 +3,7 @@
 # CK2 discovers render engines, managers, readers and building blocks by
 # scanning their directories, so each module ships as exactly one file with the
 # same base name on every platform: CK2_3D.dll, CK2_3D.dylib and CK2_3D.so.
-# The linked core libraries (VxMath, CK2) follow the platform convention, like
+# The linked core libraries follow the platform convention, like
 # SDL3: one file named by its major version, libCK2.0.dylib or libCK2.so.0. The
 # unversioned libCK2.dylib and libCK2.so name links belong to the SDK.
 include_guard(GLOBAL)
@@ -36,7 +36,7 @@ function(nemo_apply_loadable_module_naming)
 endfunction()
 
 function(nemo_apply_core_library_naming)
-    foreach (library IN ITEMS VxMath CK2)
+    foreach (library IN LISTS _nemo_core_modules)
         if (NOT TARGET ${library})
             continue()
         endif ()
