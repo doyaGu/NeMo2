@@ -9,7 +9,8 @@ foreach (required IN ITEMS CK2 VxMath CK2_3D CKSdlGpuRasterizer SdlInputManager)
 endforeach ()
 
 add_library(nemo_android SHARED native/Host.cpp)
-target_compile_features(nemo_android PRIVATE cxx_std_17)
+target_compile_features(nemo_android PRIVATE cxx_std_11)
+set_target_properties(nemo_android PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
 target_link_libraries(nemo_android PRIVATE CK2 VxMath SDL3::SDL3 android log)
 target_include_directories(nemo_android PRIVATE "${CMAKE_CURRENT_BINARY_DIR}"
     "../Source/RenderEngine/include" "../Source/RenderEngine/src/CKRasterizer/CKSdlGpuRasterizer")
