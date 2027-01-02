@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from change_detection import baseline, changed_paths, ensure_commit
 from engine_ci import classify, flags, OWNERS, job_matrix, test_owners, cache_profile
-from ctest_selection import select_tests, select_indices
+from ctest_selection import select_tests, select_indices, validate_selection
 
 
 class SelectionTest(unittest.TestCase):
@@ -98,6 +98,29 @@ class SelectionTest(unittest.TestCase):
         self.assertEqual(classify(['Source/BuildingBlocks/CMakeLists.txt'])['modules'], ['buildingblocks'])
         self.assertEqual(classify(['Source/BuildingBlocks/Materials-Textures/Behaviors/Create.cpp'])['modules'], ['bb:Materials-Textures'])
         self.assertEqual(classify(['Source/BuildingBlocks/Physics/ivp/solver.cxx'])['modules'], ['bb:Physics', 'ivp'])
+
+    def test_group_changes_cover_current_components_after_removal(self):
+        scope = classify(['Source/BuildingBlocks/CMakeLists.txt',
+                          'Source/BuildingBlocks/Former/Behaviors/Removed.cpp',
+                          'Source/BuildingBlocks/Physics/ivp/solver.cxx',
+                          'Source/Plugins/CMakeLists.txt', 'Source/Plugins/AVIReader/Loader.cpp'])
+        self.assertEqual(scope['modules'], ['buildingblocks', 'ivp', 'plugins'])
+        self.assertIn('-DCKBB_TEST_MODULES=', flags(scope, False))
+        self.assertIn('-DCKPLUGINS_TEST_MODULES=', flags(scope, False))
+        root = Path.cwd().resolve()
+        owners = {name: (root / path).resolve() for name, path in test_owners(scope['modules']).items()}
+        metadata = {'tests': [{'name': 'Physics', 'backtrace': 0}, {'name': 'Reader', 'backtrace': 1}],
+                    'backtraceGraph': {'nodes': [{'file': 0}, {'file': 1}],
+                                       'files': [str(root / 'Source/BuildingBlocks/Physics/tests/CMakeLists.txt'),
+                                                 str(root / 'Source/Plugins/AVIReader/tests/CMakeLists.txt')]}}
+        self.assertEqual(select_tests(metadata, owners, scope['modules'], []), ['Physics', 'Reader'])
+
+    def test_materials_uses_the_registered_directory_name(self):
+        scope = classify(['Source/BuildingBlocks/Materials-Textures/Behaviors/Create.cpp'])
+        self.assertIn('-DCKBB_TEST_MODULES=Materials-Textures', flags(scope, False))
+        metadata = {'tests': [], 'backtraceGraph': {'nodes': [], 'files': []}}
+        self.assertIn('bb:Materials-Textures', validate_selection(
+            metadata, {}, {'modules': scope['modules'], 'checks': []}))
 
     def test_windows_resources_only_schedule_windows_dynamic_jobs(self):
         result = classify(['Source/VxMath/src/Version.rc.in', 'README.md'])

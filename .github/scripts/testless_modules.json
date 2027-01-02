@@ -5,7 +5,7 @@
   "bb:Controllers": {"platforms": ["*"], "reason": "This module has no registered unit suite."},
   "bb:Grids": {"platforms": ["*"], "reason": "This module has no registered unit suite."},
   "bb:Lights": {"platforms": ["*"], "reason": "This module has no registered unit suite."},
-  "bb:Materials": {"platforms": ["*"], "reason": "This module has no registered unit suite."},
+  "bb:Materials-Textures": {"platforms": ["*"], "reason": "This module has no registered unit suite."},
   "bb:MidiManager": {"platforms": ["*"], "reason": "This module has no registered unit suite."},
   "bb:Narratives": {"platforms": ["*"], "reason": "This module has no registered unit suite."},
   "bb:Sounds": {"platforms": ["*"], "reason": "This module has no registered unit suite."},

@@ -189,6 +189,11 @@ def classify(paths):
         elif path.startswith('cmake/'):
             # Platform setup and diagnostic tools have their own workflow checks.
             scripts.add('ci')
+    # A group change already selects every current component. A diff can
+    # also name deleted components which no longer register tests.
+    for prefix, group in GROUPS.items():
+        if group in modules:
+            modules = {name for name in modules if not name.startswith(prefix + ':')}
     return dict(modules=sorted(modules), checks=sorted(checks), scripts=sorted(scripts),
                 build=build, layout=layout, resources_only=build and resources_only,
                 test_targets={name: sorted(targets) for name, targets in test_targets.items() if name not in whole_modules})
