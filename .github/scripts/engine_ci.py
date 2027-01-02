@@ -100,6 +100,8 @@ def classify(paths):
             continue
         if path.startswith('android/'):
             scripts.add('android')
+            if path.startswith('android/native/'):
+                checks.add('NumericalIsolation')
             continue
         if path.startswith('Source/') and path.endswith('/.gitmodules'):
             # Changed gitlinks select their owners separately. Submodule
@@ -150,7 +152,7 @@ def classify(paths):
             layout |= path.endswith(('.cmake', 'CMakeLists.txt', '.gitmodules'))
             checks.add('NumericalIsolation')
         elif path.startswith('.github/'):
-            if path == '.github/workflows/validate.yml':
+            if path in {'.github/workflows/validate.yml', '.github/scripts/check_runtime_cpp.py'}:
                 checks.add('NumericalIsolation')
             name = Path(path).name
             if name in {'build_cache_state.py', 'test_build_cache_state.py'}:
