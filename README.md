@@ -4,6 +4,8 @@ NeMo2 is a C++ reimplementation of the Virtools runtime. It includes the behavio
 engine, math library, SDL_GPU and OpenGL rasterizers, input and sound managers, file readers,
 and building blocks.
 
+See the [C++ conventions](docs/CPP_STYLE.md) for runtime code and public headers.
+
 ## Build
 
 Requirements: CMake 3.25+, SDL3 3.4.22+, Python 3.9+, and a C/C++ toolchain. Linux and macOS
